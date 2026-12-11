@@ -90,7 +90,7 @@ class RunPane(Pane):
                         + errors[0].splitlines()[0])
         elif rows:
             note.update("Each run starts in its own systemd unit, like the timer's, and its log is in the journal "
-                        "(journalctl -u jabs-agent-job-<id>). Dry run (d) changes nothing; Run now (b) is real.")
+                        "(Service tab, or journalctl -u jabs-agent-job-<id>). Dry run (d) changes nothing; Run now (b) is real.")
         else:
             note.update("No jobs yet. Create one on the Jobs tab.")
 

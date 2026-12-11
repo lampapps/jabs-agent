@@ -63,4 +63,4 @@ sudo journalctl -u jabs-agent-tick.service -e          # the tick
 sudo systemctl list-timers jabs-agent-tick.timer
 ```
 
-`jabs-agent run` follows the journal for you. There are no log files.
+`jabs-agent run` follows the journal for you. There are no log files. In the console, the Service tab lists "All job runs" and one row per job; select one to read its logs with the same filters and Live/Older controls as the tick's.

@@ -128,6 +128,22 @@ class TestResticJobs:
         with pytest.raises(ConfigError, match="repo_path"):
             self.load(home, "paths: [/d]\n", "dashboard: {enabled: true}\n")
 
+    @pytest.mark.parametrize("repo", ["home/jim/backup", "backup/restic", "./repo"])
+    def test_a_relative_repo_path_is_refused(self, home, repo):
+        with pytest.raises(ConfigError, match="absolute path"):
+            self.load(home, "paths: [/d]\n", f"restic:\n  repo_path: {repo}\n")
+        with pytest.raises(ConfigError, match="absolute path"):
+            self.load(home, f"paths: [/d]\nrepo_path: {repo}\n")
+
+    @pytest.mark.parametrize("repo", ["/srv/backup", "sftp:host:/srv/repo", "s3:s3.example.com/bucket", "rest:https://h/r"])
+    def test_absolute_paths_and_backend_urls_are_accepted(self, home, repo):
+        assert self.load(home, "paths: [/d]\n", f"restic:\n  repo_path: '{repo}'\n").repo_path == repo
+
+    @pytest.mark.parametrize("bad", ["home/jim/Documents", "./docs", "~/Documents"])
+    def test_a_relative_backup_path_is_refused(self, home, bad):
+        with pytest.raises(ConfigError, match="absolute path"):
+            self.load(home, f"paths: ['{bad}']\n")
+
     def test_a_user_that_does_not_exist_is_refused(self, home):
         with pytest.raises(ConfigError, match="does not exist on this machine"):
             self.load(home, "paths: [/d]\nuser: jabs-no-such-user\n")

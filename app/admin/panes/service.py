@@ -10,7 +10,7 @@ from textual.containers import Horizontal
 from textual.widgets import Button, Checkbox, DataTable, Input, Select, Static
 from textual.widgets.data_table import RowDoesNotExist
 
-from ... import settings, update
+from ... import config, settings, update
 from .. import journal, service
 from ..app import Pane
 from ..journalview import JournalView
@@ -92,13 +92,13 @@ class ServicePane(Pane):
             note.update("The timer and service are not installed. Press i to install them (runs deploy/install.sh).")
             return
         newer = update.known_latest()
-        note.update(f"The timer starts the tick service every minute; it runs due jobs, each in its own unit. Job "
-                    "logs: journalctl -u 'jabs-agent-job-*'."
+        note.update(f"The timer starts the tick service every minute; it runs due jobs, each in its own unit. "
+                    "Select 'All job runs' or a job to read its run logs."
                     + (f" A newer release is available: {newer} (installed {settings.VERSION}); press v to update."
                        if newer else ""))
         keep = self._selected_unit()
         rows = []
-        for label, unit in service.unit_names():
+        for label, unit in service.unit_names(await asyncio.to_thread(self._jobs)):
             rows.append((label, unit, await asyncio.to_thread(service.unit_status, unit)))
         table.clear()
         for label, unit, status in rows:
@@ -110,12 +110,24 @@ class ServicePane(Pane):
             except RowDoesNotExist:
                 pass
 
+    @staticmethod
+    def _jobs() -> list:
+        """The configured jobs, for the per-job log rows; none when the configuration cannot be read."""
+        try:
+            return config.load_jobs(config.load_config())[0]
+        except config.ConfigError:
+            return []
+
     # ---------------------------------------------------------------- actions
 
     async def _control(self, action: str, warning: Optional[str] = None) -> None:
         unit = self._selected_unit()
         if unit is None:
             await self.admin.show("No unit", "Select a unit first.")
+            return
+        if service.is_job_unit(unit):
+            await self.admin.show("Job logs", "Job runs are started and stopped on the Run tab; this row only shows "
+                                              "their log.")
             return
         if warning:
             ok, _ = await self.admin.confirm(f"{action.capitalize()} {unit}", warning, confirm=action.capitalize(),

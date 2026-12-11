@@ -15,7 +15,7 @@ schedules:
 
 ## Repository
 
-Recommended: one repository per machine, shared by its jobs and told apart by tags. Set `restic.repo_path` in `config.yaml`; a job can override it with its own `repo_path`. Local paths, mounted shares and the restic backends work (`s3:`, `b2:`, `sftp:`, `rest:`, `rclone:`); credentials for cloud backends go in `.env`, never in the address. The password is `RESTIC_PASSWORD` or `RESTIC_PASSWORD_FILE` in `.env`.
+Recommended: one repository per machine, shared by its jobs and told apart by tags. Set `restic.repo_path` in `config.yaml`; a job can override it with its own `repo_path`. Local paths must be absolute (a relative path is refused), mounted shares and the restic backends work (`s3:`, `b2:`, `sftp:`, `rest:`, `rclone:`); credentials for cloud backends go in `.env`, never in the address. The password is `RESTIC_PASSWORD` or `RESTIC_PASSWORD_FILE` in `.env`.
 
 ```bash
 sudo jabs-agent init-repo documents   # creates the repository if it does not exist

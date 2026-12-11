@@ -1033,8 +1033,9 @@ class TestService:
     def test_lists_the_service_and_the_timer(self, home, units):
         async def scenario(app, pilot):
             await open_tab(pilot, "7")
-            await wait_for(pilot, lambda: len(table_rows(app, "units")) == 2)
-            assert [r[0] for r in table_rows(app, "units")] == ["jabs-agent-tick.service", "jabs-agent-tick.timer"]
+            await wait_for(pilot, lambda: len(table_rows(app, "units")) == 3)
+            assert [r[0] for r in table_rows(app, "units")] == [
+                "jabs-agent-tick.service", "jabs-agent-tick.timer", "jabs-agent-job-*.service"]
             assert table_rows(app, "units")[1][5] == "in 3 min"
 
         drive(scenario)

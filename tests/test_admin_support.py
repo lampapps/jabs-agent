@@ -187,8 +187,16 @@ class FakeSystemctl:
 
 
 class TestService:
-    def test_the_units_are_the_tick_service_and_timer(self):
-        assert [unit for _, unit in service.unit_names()] == ["jabs-agent-tick.service", "jabs-agent-tick.timer"]
+    def test_the_units_are_the_tick_service_timer_and_job_logs(self):
+        assert [unit for _, unit in service.unit_names()] == [
+            "jabs-agent-tick.service", "jabs-agent-tick.timer", "jabs-agent-job-*.service"]
+
+    def test_each_job_gets_a_log_row_that_has_no_controls(self):
+        job = type("J", (), {"job_id": "11111111-2222-4333-8444-555555555555", "name": "docs"})()
+        rows = service.unit_names([job])
+        assert rows[-1] == ("Job: docs", "jabs-agent-job-11111111-2222-4333-8444-555555555555.service")
+        assert all(service.is_job_unit(unit) for _, unit in rows[2:])
+        assert not service.is_job_unit("jabs-agent-tick.timer")
 
     def test_not_on_systemd(self, monkeypatch):
         monkeypatch.setattr(service, "available", lambda: False)

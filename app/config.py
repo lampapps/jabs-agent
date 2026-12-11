@@ -184,11 +184,29 @@ class Remote(_Model):
         return _absolute(value)
 
 
+BACKEND_URL = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+
+
+def _check_repo_path(value: str) -> str:
+    """A restic repository is an absolute folder or a backend URL (sftp:, s3:, rest:, ...). A relative folder would
+    resolve against the agent's own directory and fall outside the folders a job's sandbox may write."""
+    if value and not os.path.isabs(value) and not BACKEND_URL.match(value):
+        raise ValueError("must be an absolute path (starting with /) or a backend URL such as sftp:host:/path")
+    if "\0" in value:
+        raise ValueError("must not contain a NUL character")
+    return value
+
+
 class ResticDefaults(_Model):
     repo_path: str = ""
     verify_after_backup: bool = True
     retention: Retention = Field(default_factory=Retention)
     options: ResticOptions = Field(default_factory=ResticOptions)
+
+    @field_validator("repo_path")
+    @classmethod
+    def _repo_path_valid(cls, value: str) -> str:
+        return _check_repo_path(value)
 
 
 class RsyncDefaults(_Model):
@@ -351,8 +369,21 @@ class ResticJob(_JobBase):
     prune_after_backup: bool = False
     verify_after_backup: Optional[bool] = None
     repo_path: Optional[str] = None
+
+    @field_validator("paths")
+    @classmethod
+    def _paths_absolute(cls, value: list[str]) -> list[str]:
+        for item in value:
+            if not os.path.isabs(item) or "\0" in item:
+                raise ValueError(f"'{item}' must be an absolute path (starting with /)")
+        return value
     retention: dict = Field(default_factory=dict)
     restic_options: dict = Field(default_factory=dict)
+
+    @field_validator("repo_path")
+    @classmethod
+    def _repo_path_valid(cls, value: Optional[str]) -> Optional[str]:
+        return None if value is None else _check_repo_path(value)
 
     @field_validator("retention")
     @classmethod

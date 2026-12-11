@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Optional
 
 from .. import settings
 
@@ -35,9 +36,23 @@ def _show(unit: str, *properties: str) -> dict:
     return {key: value for key, _, value in pairs if key}
 
 
-def unit_names() -> list:
-    """[(label, unit)] for the tick service (run by the timer) and the timer."""
-    return [("Tick service", f"{TICK_UNIT}.service"), ("Timer", f"{TICK_UNIT}.timer")]
+JOB_RUNS_UNIT = f"{settings.JOB_UNIT_PREFIX}*.service"
+
+
+def unit_names(jobs: Optional[list] = None) -> list:
+    """[(label, unit)]: the tick service and timer, then the logs of job runs: every job together (a journalctl
+    pattern) and one row per configured job. Job units are transient and only exist while a run is going; their
+    journal stays."""
+    from .. import systemd  # pylint: disable=import-outside-toplevel  # keeps the console's import time down
+    rows = [("Tick service", f"{TICK_UNIT}.service"), ("Timer", f"{TICK_UNIT}.timer"),
+            ("All job runs", JOB_RUNS_UNIT)]
+    rows += [(f"Job: {job.name}", f"{systemd.unit_name(job.job_id)}.service") for job in jobs or []]
+    return rows
+
+
+def is_job_unit(unit: str) -> bool:
+    """True for the transient per-job units (and the pattern for all of them), which have no controls here."""
+    return unit.startswith(settings.JOB_UNIT_PREFIX)
 
 
 def installed() -> bool:
@@ -47,7 +62,15 @@ def installed() -> bool:
 
 def unit_status(unit: str) -> dict:
     """{'active', 'enabled', 'since', 'next', 'last'} as text for one unit; '-' when unknown."""
+    if unit == JOB_RUNS_UNIT:
+        return {"active": "-", "enabled": "-", "since": "-", "next": "-", "last": "-"}
     props = _show(unit, *PROPERTIES)
+    if is_job_unit(unit):
+        # A finished run's unit is gone, but its journal stays.
+        running = props.get("ActiveState") in ("active", "activating", "deactivating")
+        since = (props.get("ActiveEnterTimestamp") or "-") if running else "-"
+        return {"active": "running" if running else "idle (journal kept)", "enabled": "-", "since": since,
+                "next": "-", "last": "-"}
     if not props:
         return {"active": "unknown", "enabled": "-", "since": "-", "next": "-", "last": "-"}
     active = props.get("ActiveState", "unknown")
