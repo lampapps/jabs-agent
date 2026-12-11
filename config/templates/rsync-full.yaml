@@ -1,0 +1,147 @@
+# =============================================================================
+# Template: rsync, every setting a job can have, each explained
+# =============================================================================
+# `jabs-agent job new NAME --template rsync-full` (or the admin console's New
+# job) copies this file to config/jobs/NAME.yaml, fills in the name and gives
+# the job its id. From a shell you can also copy the file yourself, set
+# job_name and run `jabs-agent job adopt` to give the copy its id. Every
+# setting a job can have is listed here; the uncommented ones are the minimum.
+# Settings that also exist in config.yaml are overrides: leave them commented
+# out to use the global value, and see config.example.yaml for what each means.
+
+# `rsync` mirrors directories; `restic` (see the restic templates) makes
+# snapshots in a repository. The two types have different settings.
+type: rsync
+
+# Identifies this job on the dashboard and in the agent's state, so the job can
+# be renamed without losing its history. Never edit or copy it: a copied job
+# file needs its own id (delete the line and run `jabs-agent job adopt`).
+job_id: "00000000-0000-4000-8000-000000000000"
+
+# Name shown on the dashboard. May be changed at any time. Defaults to the file
+# name.
+job_name: "example"
+
+# One or more source/destination pairs, synced in order. Each pair is reported
+# to the dashboard as its own target (shown as job_name:pair name) and a failing
+# pair never stops the next pair. A pair is identified by its `name`, so set it
+# explicitly and do not rename it: a renamed pair starts a new history.
+# A source or destination is an absolute local directory or `remote:path` for
+# a remote defined under `remotes:` in config.yaml; one side must be local.
+# Both sides of a pair may not contain each other, and one pair may not write
+# where another pair of the job reads or writes.
+pairs:
+  - name: "documents"            # optional; defaults to the source's last path component
+    source: "/mnt/nas1/documents"
+    destination: "/mnt/nas2/documents"
+    # Extra excludes for this pair only, on top of the job list and common_exclude.yaml.
+    # exclude:
+    #   - "Archive/"
+    # Keep overwritten and deleted files here instead of losing them (absolute path).
+    # backup_dir: "/mnt/nas2/.jabs-backups"
+
+# When to run, as 5-field cron expressions evaluated by the agent. List several
+# to run at different times; a job due on more than one still runs once.
+# A schedule is ignored until enabled is true.
+schedules:
+  - cron: "0 2 * * *"    # 2:00 AM daily
+    enabled: false
+  # - cron: "0 */6 * * *"  # every 6 hours
+  #   enabled: false
+
+# Run a quick verify after each pair (default: the global setting).
+# verify_after_sync: true
+
+# Stop the run at this local clock time (HH:MM), for example to keep a long
+# transfer off the network during working hours. A stop is not an error: rsync
+# keeps what it copied and the next run resumes. A slot whose stop time has
+# already passed is skipped.
+# stop_at: "07:00"
+
+# Run the job as this user instead of root: rsync and the hooks drop to the
+# account and see only what it can read. Not allowed together with a remote
+# (the remote's password file is readable by root only). The account must
+# exist. Leave it out to run as root.
+# user: "alice"
+
+# Wall-clock cap in seconds for the whole run, hooks included (0 = none). A run
+# that overruns is stopped and reported as FAILED. Unlike stop_at, which ends a
+# run cleanly at a time of day, this is a safety net against a hung job.
+# max_duration: 0
+
+# Commands to run before and after the whole job (not per pair), each an
+# argument list run without a shell (use ["sh", "-c", "a | b"] to get one). The
+# program is an absolute path (usually a script) or a bare name found on PATH.
+# They run as root (or the job's `user`, or the hook's own `user`) with a
+# minimal environment (the secrets in .env are not passed on) plus
+# JABS_JOB_ID, JABS_JOB_NAME, JABS_HOOK (pre or post), JABS_DRY_RUN (0 or 1)
+# and, for post, JABS_RESULT (ok, failed or stopped). A hook is refused when its
+# program or script, or a folder holding it, is writable by anyone but root (or
+# the user it runs as). The job runs in a sandbox: the file system is read-only
+# except for the folders listed by `jabs-agent paths`. See docs/hooks.md.
+#   command:        the program and its arguments (required)
+#   timeout:        seconds before the command is killed (default 300)
+#   on_failure:     abort (default) or ignore. A failing pre command that is
+#                   not ignored fails every pair without syncing; a failing
+#                   post command is only logged and emailed.
+#   dir:            absolute working folder for the command. It is created if
+#                   needed, made writable in the sandbox and passed to the
+#                   command as JABS_HOOK_DIR, so a script that writes files
+#                   needs the path only here.
+#   output:         absolute file that receives the command's stdout, replaced
+#                   only when the command succeeds. strftime codes in the file
+#                   name (not the folder) are expanded at run time, e.g.
+#                   report-%Y-%m-%d.txt; old files are not deleted.
+#   writable:       more absolute folders the command writes to itself (made
+#                   writable in the sandbox like dir)
+#   run_on_dry_run: run on a dry run too (default false)
+#   user:           run this command as another user than the job's
+# A stop (stop_at or `stop JOB`) during a pre command kills it and ends the run
+# as stopped. Post commands always run and are not stopped.
+# pre_backup:
+#   - command: ["/usr/local/bin/check-nas.sh"]
+#   # A script that writes into its dir (see hooks/immich-db-dump.sh).
+#   - command: ["/opt/jabs-agent/hooks/immich-db-dump.sh", "immich_postgres"]
+#     dir: "/mnt/nas1/immich/db-dump"
+# post_backup:
+#   # Keep the newest 14 files matching the pattern in dir (arguments: pattern,
+#   # number to keep); nothing is deleted unless the job succeeded.
+#   - command: ["/opt/jabs-agent/hooks/prune-old-files.sh", "immich-db-backup-*.sql.gz", "14"]
+#     dir: "/mnt/nas1/immich/db-dump"
+#     on_failure: ignore
+#   - command: ["/usr/local/bin/after-sync.sh"]
+#     on_failure: ignore
+
+# Patterns to skip in every pair, added to config/common_exclude.yaml (which
+# applies to every job while use_common_exclude is true in config.yaml).
+# rsync --exclude pattern syntax: a trailing slash matches a directory, * and ?
+# are wildcards. With delete on, an excluded file is also removed from the
+# destination.
+# exclude:
+#   - "Downloads/"
+#   - "*.iso"
+
+# Set false to ignore config/common_exclude.yaml for this job and use only the
+# patterns above (default: the global setting).
+# use_common_exclude: true
+
+# rsync settings for this job: only the keys you set replace the global value.
+# Details in config.example.yaml.
+# rsync_options:
+#   delete: true
+#   preserve_owner: false
+#   preserve_group: false
+#   preserve_permissions: true
+#   numeric_ids: true
+#   whole_file:
+#   hard_links: false
+#   io_timeout: 300
+#   min_free_bytes: 0
+#   backup_dir: ""
+#   backup_dir_retention_days: 30
+#   bwlimit: 0
+#   compress: false
+#   contimeout: 10
+#   max_delete: 0
+#   refuse_empty_source: true
+#   extra_args: []

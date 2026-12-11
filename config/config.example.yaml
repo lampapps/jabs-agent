@@ -1,0 +1,202 @@
+# =============================================================================
+# JABS agent configuration
+# =============================================================================
+# Copy this file to config/config.yaml (./setup.sh does it) and edit that copy.
+# These are the settings shared by every job; a job file (config/jobs/*.yaml)
+# can override most of them. Secrets (restic password, SMTP login, dashboard
+# key) go in .env, never here.
+#
+# The file is read by root and can steer what the agent runs, so it must be
+# owned by root with mode 0640 (`jabs-agent permissions --fix` corrects it).
+
+# --- Dashboard (optional) ---
+# The agent runs fine on its own. Set JABS_DASHBOARD_URL and JABS_AGENT_KEY in
+# .env to report to a JABS dashboard (events, logs, storage). Set enabled to
+# false to force standalone mode even when those are set.
+dashboard:
+  enabled: true
+
+# The agent sends its key in a header, so the dashboard URL must be https://
+# unless the dashboard is on this machine (localhost). Set this to true only
+# if you accept sending the key unprotected to another machine on your LAN.
+allow_insecure_dashboard: false
+
+# Name reported to the dashboard for this machine. Blank = the system hostname.
+hostname: ""
+
+# --- Exclusions ---
+# true: apply the patterns in config/common_exclude.yaml to every job (a job can
+# opt out with its own use_common_exclude: false).
+use_common_exclude: true
+
+# --- restic defaults (used by jobs with `type: restic`) ---
+restic:
+  # ONE restic repository per machine is the recommended convention: jobs on
+  # this machine share it and are told apart by restic tags, not by separate
+  # repositories. Replace <hostname> with this machine's name. A job can set its
+  # own repo_path. Cloud and remote repositories work too (s3:, b2:, sftp:,
+  # rest:, rclone:); see config/templates/restic-full.yaml for the address forms
+  # and .env.example for their credentials.
+  repo_path: "/mnt/nas-unas/restic-repos/<hostname>"
+
+  # A cheap `restic check` (metadata only, no data read back) runs after every
+  # backup unless disabled here or in the job. For a slow full read-back or a
+  # sample, run it by hand: jabs-agent check --deep [--subset 5%]
+  verify_after_backup: true
+
+  # Retention: restic's native `forget` keep-* policy. It is applied with
+  # `forget --prune` after a backup when the job sets prune_after_backup: true
+  # or `run JOB --prune` is passed. It is scoped to the job's own tag(s), so one
+  # job's retention never prunes another job's snapshots in the shared repo.
+  retention:
+    keep_last: 0          # always keep at least this many snapshots, regardless of age
+    keep_hourly: 0
+    keep_daily: 7
+    keep_weekly: 4
+    keep_monthly: 6
+    keep_yearly: 0
+    keep_within: ""       # e.g. "30d": keep everything within this duration
+    group_by: ""          # restic --group-by for forget, e.g. "host,paths" (blank = restic's default: host,paths,tags)
+    extra_forget_args: [] # raw passthrough for any other `restic forget` flag
+
+  # Performance and tuning (all optional; restic's own defaults apply if unset).
+  # A job can override any of these under its own `restic_options:`.
+  options:
+    limit_upload: 0         # KiB/s, 0 = unlimited (--limit-upload)
+    limit_download: 0       # KiB/s, 0 = unlimited (--limit-download)
+    compression: ""         # "auto" | "max" | "off" (the repository must be format v2)
+    pack_size: 0            # target pack file size in MiB (0 = restic default)
+    cache_dir: ""           # absolute path; override restic's local metadata cache location
+    no_cache: false         # disable the local cache entirely
+    retry_lock: ""          # e.g. "5m": wait for a repository lock instead of failing at once
+    one_file_system: false  # do not cross file system / mount boundaries
+    exclude_caches: true    # skip directories tagged with a CACHEDIR.TAG file
+    exclude_if_present: []  # e.g. ["NOBACKUP"]: skip directories containing a marker file
+    exclude_larger_than: "" # e.g. "1G": skip files above this size
+    host: ""                # hostname recorded on snapshots (blank = the machine's hostname)
+    read_concurrency: 0     # concurrent file reads during backup (0 = restic default)
+    extra_backup_args: []   # raw passthrough for any other `restic backup` flag
+
+# --- rsync defaults (used by jobs with `type: rsync`) ---
+rsync:
+  # A quick verify (an rsync dry run comparing size and modification time; no
+  # file content is read) runs after every pair's sync unless disabled here or
+  # in the job. For a slow check that compares content, run by hand:
+  # jabs-agent verify --deep [JOB]
+  verify_after_sync: true
+
+  # A job can override any of these under its own `rsync_options:`. The defaults
+  # suit local or NFS-mounted paths on a trusted LAN.
+  options:
+    # Exact mirror: files removed from the source are removed from the
+    # destination on the next run. Set to false for an append-only copy.
+    delete: true
+
+    # Ownership (uid/gid) is NOT preserved by default: two hosts rarely share
+    # the same uid/gid mapping, so copying it usually produces wrong owners.
+    # Enable only if this host and its mounts share a user directory (LDAP, NIS).
+    preserve_owner: false
+    preserve_group: false
+    preserve_permissions: true
+
+    # Skip uid/gid to name lookups entirely (cheap and safe to leave on).
+    numeric_ids: true
+
+    # Copy whole files instead of rsync's delta algorithm. Leave unset for
+    # automatic: whole files between local paths (a LAN or NFS mount is not
+    # bandwidth limited, so this is faster and lighter on the CPU), delta
+    # transfer when a remote is involved (the link is the bottleneck). Set true
+    # or false to force one.
+    # whole_file: true
+
+    # Preserve hard links within a source tree (adds overhead).
+    hard_links: false
+
+    # rsync's own --timeout in seconds: abort when no data moves for this long,
+    # so a stalled mount cannot hang a job. An idle timeout, not a cap on run
+    # time (for that use the job's max_duration).
+    io_timeout: 300
+
+    # Refuse to sync into a destination with less free space than this (bytes),
+    # 0 = no check. For example 10737418240 for 10 GiB.
+    min_free_bytes: 0
+
+    # Keep files a sync would overwrite or delete in
+    # <backup_dir>/<job:pair>/<YYYYMMDD_HHMMSS>/ instead of losing them.
+    # Absolute path on a local destination; empty = off. A pair can set its own.
+    backup_dir: ""
+    # Days to keep those per-run directories (checked after each real sync), 0 = forever.
+    backup_dir_retention_days: 0
+
+    # Cap on rsync's transfer rate in KiB/s, 0 = unlimited. Leave at 0 when the
+    # router already shapes traffic (for example UniFi Smart Queues).
+    bwlimit: 0
+
+    # Compress data in transit. Helps on a slow link, costs CPU, and is wasted
+    # on media that is already compressed.
+    compress: false
+
+    # Seconds to wait for a remote rsync daemon to accept the connection.
+    contimeout: 10
+
+    # Safety net for a mirror: fail a pair rather than delete more than this
+    # many files in one run, 0 = no limit. A mount that comes back half empty
+    # trips it.
+    max_delete: 0
+
+    # With delete on, fail a pair whose source has no files at all. A dropped
+    # NFS mount looks like an empty folder, and mirroring it would wipe the
+    # destination.
+    refuse_empty_source: true
+
+    # Raw passthrough for any other rsync flag, e.g. ["--exclude-from=/etc/x"].
+    extra_args: []
+
+# --- Remotes (optional, rsync jobs only) ---
+# rsync daemons a pair can read from or write to, written as `name:path` in a
+# job's source or destination (the path is inside the module). One side of a
+# pair must be local; rsync cannot copy between two remotes. The password is
+# read from a file that only root can read (mode 0600) holding just the
+# password, never from this file or the command line. A remote with a `user`
+# and no `password_file` reads secrets/<remote name>.secret in the install
+# directory (`jabs-agent secrets` creates the empty file); set `password_file`
+# to an absolute path to keep it elsewhere. A job that sets `user:` cannot use
+# a remote, because the password file is readable by root only.
+# remotes:
+#   nas2:
+#     host: "nas2.tailnet.ts.net"     # a Tailscale name or IP
+#     module: "backup"                # the module name in the daemon's rsyncd.conf
+#     user: "backup"
+#     # password_file: "/path/to/nas2.secret"   # default: secrets/nas2.secret
+#     port: 873
+
+# --- Email (immediate failure and completion alerts; the dashboard only sends
+# a periodic digest, so per-event alerting for this agent's own jobs lives here) ---
+# The login (JABS_SMTP_USERNAME and JABS_SMTP_PASSWORD) is in .env. The agent
+# refuses to log in over an unencrypted connection: keep use_tls true (STARTTLS)
+# or use port 465 (implicit TLS).
+email:
+  smtp_server: ""
+  smtp_port: 587
+  to_addrs: []
+  use_tls: true
+  notify_on:
+    error:
+      enabled: true
+    backup_complete:
+      enabled: false
+  from_addr: ""          # blank = the SMTP login name (JABS_SMTP_USERNAME in .env)
+
+# --- Storage reporting to the dashboard (ignored when standalone) ---
+storage:
+  report: true                   # send storage samples
+  volume_interval_minutes: 15    # free/used space of the volume holding a local repository
+  repo_size_interval_hours: 12   # size of the restic repository (restic stats; can be slow on big repositories)
+  source_size: true              # size of each restic job's latest snapshot, measured after each backup
+
+# --- Updates ---
+# This install follows release tags (vMAJOR.MINOR.PATCH) of its git repository.
+# `jabs-agent update` installs the newest one; nothing is ever installed
+# automatically.
+update:
+  check: true   # ask the repository about once a day whether a newer release exists (one git ls-remote call)

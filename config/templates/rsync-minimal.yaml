@@ -1,0 +1,35 @@
+# =============================================================================
+# Template: rsync, only what a job needs to work: a name, one pair of directories and a schedule
+# =============================================================================
+# Everything else comes from config.yaml. See rsync-full.yaml for every setting
+# a job can override (verify, stop time, user, max_duration, excludes, rsync
+# options, backup directory, hooks).
+
+type: rsync
+
+# Identifies this job on the dashboard and in the agent's state. Never edit or
+# copy it (a copied job file needs its own id: delete the line and run
+# `jabs-agent job adopt`).
+job_id: "00000000-0000-4000-8000-000000000000"
+
+# Name shown on the dashboard.
+job_name: "example"
+
+# Mirrors the source directory into the destination. Name the pair and do not
+# rename it afterwards: a renamed pair starts a new history on the dashboard.
+# A side is an absolute local directory, or `remote:path` for a remote defined
+# under `remotes:` in config.yaml (one side must be local).
+pairs:
+  - name: "documents"
+    source: "/mnt/nas1/documents"
+    destination: "/mnt/nas2/documents"
+    # Extra excludes for this pair only, on top of the job list and common_exclude.yaml.
+    # exclude:
+    #   - "Archive/"
+    # Keep overwritten and deleted files here instead of losing them (absolute path).
+    # backup_dir: "/mnt/nas2/.jabs-backups"
+
+# When to run, as a 5-field cron expression. Set enabled to true to start.
+schedules:
+  - cron: "0 2 * * *"    # 2:00 AM daily
+    enabled: false

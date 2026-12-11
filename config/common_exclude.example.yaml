@@ -1,0 +1,16 @@
+# =============================================================================
+# Common exclude patterns, shared by every job while use_common_exclude is true
+# =============================================================================
+# Copy this file to config/common_exclude.yaml (./setup.sh does it) and edit that copy.
+# Patterns are passed to restic (--exclude: gitignore-style globs, relative or
+# absolute) and to rsync (--exclude: a trailing slash matches a directory, * and
+# ? are wildcards). Keep them to forms both understand.
+# See: https://restic.readthedocs.io/en/stable/040_backup.html#excluding-files
+
+- "*.tmp"
+- "*.cache"
+- "__pycache__/"
+- "node_modules/"
+- ".cache/"
+- ".Trash-*/"
+- "lost+found/"

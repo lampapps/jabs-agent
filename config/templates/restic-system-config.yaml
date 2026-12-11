@@ -1,0 +1,69 @@
+# =============================================================================
+# Template: restic, system configuration files (fstab, apt sources, ...) plus a summary of the machine, for a restore or an OS upgrade
+# =============================================================================
+# Backs up only the few files you would look at to rebuild or upgrade this
+# machine, not all of /etc. Edit the list to suit the host. See restic-full.yaml
+# for every setting a job can have and docs/hooks.md for how pre_backup works.
+#
+# The agent runs as root, so root-only files (crypttab, netplan, wireguard, ssh
+# host keys) are readable; do not set `user:` on this job.
+
+type: restic
+
+# Identifies this job on the dashboard and in the agent's state. Never edit or
+# copy it (a copied job file needs its own id: delete the line and run
+# `jabs-agent job adopt`).
+job_id: "00000000-0000-4000-8000-000000000000"
+
+# Name shown in the console and on the dashboard.
+job_name: "example"
+
+paths:
+  - "/etc/fstab"
+  - "/etc/crypttab"
+  - "/etc/hosts"
+  - "/etc/hostname"
+  - "/etc/netplan"
+  - "/etc/apt/sources.list"
+  - "/etc/apt/sources.list.d"
+  - "/etc/ssh/sshd_config"
+  - "/etc/ssh/sshd_config.d"
+  - "/etc/systemd/system"
+  - "/etc/cron.d"
+  - "/etc/exports"
+  - "/etc/samba/smb.conf"
+  # The summary hooks/sysinfo.sh writes below (installed packages, disks, services).
+  - "/opt/jabs-agent/data/sysinfo"
+
+# Weekly is plenty: the files are tiny and unchanged data costs almost nothing.
+schedules:
+  - cron: "0 3 * * 0"    # Sundays at 3:00 AM
+    enabled: false
+
+prune_after_backup: true
+
+# Commands run before the backup, in order. A failing one stops the job and
+# reports it as failed (on_failure: ignore carries on instead). The command is a
+# list, run without a shell. Change the path if the agent is installed
+# somewhere else.
+pre_backup:
+  - command: ["/opt/jabs-agent/hooks/sysinfo.sh"]   # the program and its arguments
+    # Working folder: created if needed, made writable in the job's sandbox and
+    # passed to the script as JABS_HOOK_DIR, which is where sysinfo.sh writes
+    # its summary.
+    dir: "/opt/jabs-agent/data/sysinfo"
+    timeout: 120                                    # seconds before the command is killed
+  # A plain command can write its stdout to a file (`output`) instead of using
+  # a script. The file is replaced only when the command succeeds, and its
+  # folder is made writable like `dir`. strftime codes in the file name are
+  # expanded, e.g. packages-%Y-%m-%d.txt. `writable: [folder, ...]` makes more
+  # folders writable. See docs/hooks.md for every option.
+  # - command: ["dpkg", "--get-selections"]
+  #   output: "/opt/jabs-agent/data/sysinfo/packages.txt"
+
+# Commands run after the backup, whatever its result. They see JABS_RESULT
+# (ok or failed). A failure here is logged and emailed, and never changes the
+# backup's result.
+# post_backup:
+#   - command: ["/usr/local/bin/after-backup.sh"]
+#     on_failure: ignore

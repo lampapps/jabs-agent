@@ -1,0 +1,160 @@
+# =============================================================================
+# Template: restic, every setting a job can have, each explained
+# =============================================================================
+# `jabs-agent job new NAME --template restic-full` (or the admin console's New
+# job) copies this file to config/jobs/NAME.yaml, fills in the name and gives
+# the job its id. From a shell you can also copy the file yourself, set
+# job_name and run `jabs-agent job adopt` to give the copy its id. Every
+# setting a job can have is listed here; the uncommented ones are the minimum.
+# Settings that also exist in config.yaml are overrides: leave them commented
+# out to use the global value, and see config.example.yaml for what each means.
+
+# `restic` backs the paths up into a restic repository; `rsync` (see the rsync
+# templates) mirrors directories. The two types have different settings.
+type: restic
+
+# Identifies this job on the dashboard and in the agent's state, so the job can
+# be renamed without losing its history. Never edit or copy it: a copied job
+# file needs its own id (delete the line and run `jabs-agent job adopt`).
+job_id: "00000000-0000-4000-8000-000000000000"
+
+# Name shown in the console and on the dashboard. May be changed at any time.
+# Defaults to the file name.
+job_name: "example"
+
+# One or more paths to back up into a single snapshot.
+paths:
+  - "/path/to/back/up"
+
+# Tags identify this job's snapshots in the machine's shared repository and
+# scope `forget --prune`, `find` and size reporting to just this job. Omit them
+# and the job's id is the tag, which is stable even if the job is renamed. Set
+# them only to keep the tag of snapshots taken earlier, and then never change
+# them: snapshots with an old tag fall outside the job's retention.
+# tags:
+#   - "example"
+
+# When to run, as 5-field cron expressions evaluated by the agent. List several
+# to run at different times; a job due on more than one still runs once.
+# A schedule is ignored until enabled is true.
+schedules:
+  - cron: "0 3 * * *"    # 3:00 AM daily
+    enabled: false
+  # - cron: "0 */6 * * *"  # every 6 hours
+  #   enabled: false
+
+# Run `restic forget --prune` for this job's tags after each backup, using the
+# retention policy below (or the global one).
+prune_after_backup: true
+
+# Run the job as this user instead of root: restic and the hooks drop to the
+# account and see only what it can read, so the backup holds only that user's
+# files. The account must exist. Nobody needs it to run as root otherwise; leave
+# it out for system backups.
+# user: "alice"
+
+# Wall-clock cap in seconds for the whole run, hooks included (0 = none). A run
+# that overruns is stopped and reported as FAILED. A last-resort safety net; a
+# large legitimate backup should not be cut short.
+# max_duration: 0
+
+# Commands to run before and after the backup, each an argument list run
+# without a shell (use ["sh", "-c", "a | b"] to get one). The program is an
+# absolute path (usually a script, see hooks/sysinfo.sh) or a bare name found
+# on PATH. They run as root (or the job's `user`, or the hook's own `user`) with
+# a minimal environment (the secrets in .env are not passed on) plus
+# JABS_JOB_ID, JABS_JOB_NAME, JABS_HOOK (pre or post), JABS_DRY_RUN (0 or 1)
+# and, for post, JABS_RESULT (ok or failed). A hook is refused when its program
+# or script, or a folder holding it, is writable by anyone but root (or the user
+# it runs as). The job runs in a sandbox: the file system is read-only except
+# for the folders listed by `jabs-agent paths`. See docs/hooks.md.
+#   command:        the program and its arguments (required)
+#   timeout:        seconds before the command is killed (default 300)
+#   on_failure:     abort (default) or ignore. A failing pre command that is
+#                   not ignored stops the job and reports it failed; a failing
+#                   post command is only logged and emailed.
+#   dir:            absolute working folder for the command. It is created if
+#                   needed, made writable in the sandbox and passed to the
+#                   command as JABS_HOOK_DIR, so a script that writes files
+#                   needs the path only here.
+#   output:         absolute file that receives the command's stdout, replaced
+#                   only when the command succeeds. strftime codes in the file
+#                   name (not the folder) are expanded at run time, e.g.
+#                   packages-%Y-%m-%d.txt; old files are not deleted.
+#   writable:       more absolute folders the command writes to itself (made
+#                   writable in the sandbox like dir)
+#   run_on_dry_run: run on a dry run too (default false)
+#   user:           run this command as another user than the job's
+# pre_backup:
+#   # A script that writes into its dir.
+#   - command: ["/opt/jabs-agent/hooks/sysinfo.sh"]
+#     dir: "/opt/jabs-agent/data/sysinfo"
+#     timeout: 120
+#   # A plain command whose stdout goes to a file.
+#   - command: ["dpkg", "--get-selections"]
+#     output: "/opt/jabs-agent/data/sysinfo/packages.txt"
+# post_backup:
+#   # Keep the newest 14 files matching the pattern in dir (arguments: pattern,
+#   # number to keep); nothing is deleted unless the job succeeded.
+#   - command: ["/opt/jabs-agent/hooks/prune-old-files.sh", "dump-*.sql.gz", "14"]
+#     dir: "/srv/dumps"
+#     on_failure: ignore
+#   - command: ["/usr/local/bin/after-backup.sh"]
+#     on_failure: ignore
+
+# Run a quick `restic check` after each backup (default: the global setting).
+# verify_after_backup: true
+
+# Repository for this job (default: restic.repo_path in config.yaml). Anything
+# restic accepts works, and the password is the same RESTIC_PASSWORD[_FILE] as
+# for the global one. Cloud and remote repositories need their credentials as
+# environment variables in .env (see .env.example), never inside the address.
+# repo_path: "/mnt/nas/restic/backups"                 # local path or mounted share
+# repo_path: "s3:s3.amazonaws.com/my-bucket/backups"   # Amazon S3 (or "s3:https://host/bucket" for S3-compatible)
+# repo_path: "b2:my-bucket:backups"                    # Backblaze B2
+# repo_path: "sftp:backup@nas:/srv/restic/backups"     # SFTP; uses root's (or the job user's) SSH key
+# repo_path: "rest:https://nas:8000/backups"           # restic REST server
+# repo_path: "rclone:remote:path"                      # needs rclone and its config for that user
+
+# Retention for this job: only the keys you set replace the global policy, so
+# `keep_daily: 0` switches that rule off for this job. Details in
+# config.example.yaml.
+# retention:
+#   keep_last: 0
+#   keep_hourly: 0
+#   keep_daily: 7
+#   keep_weekly: 4
+#   keep_monthly: 6
+#   keep_yearly: 0
+#   keep_within: "30d"
+#   group_by: "host,paths"
+#   extra_forget_args: []     # any other `restic forget` flags
+
+# restic tuning for this job: only the keys you set replace the global value.
+# Details in config.example.yaml.
+# restic_options:
+#   limit_upload: 0              # KiB/s, 0 = unlimited
+#   limit_download: 0            # KiB/s, 0 = unlimited
+#   compression: "auto"          # auto | max | off
+#   pack_size: 0                 # target pack file size in MiB, 0 = restic default
+#   cache_dir: ""                # absolute path of restic's metadata cache
+#   no_cache: false              # do not use the local cache
+#   retry_lock: "5m"             # wait this long for a repository lock
+#   one_file_system: false       # do not cross mount points
+#   exclude_caches: true         # skip directories holding a CACHEDIR.TAG
+#   exclude_if_present: []       # skip directories containing one of these files
+#   exclude_larger_than: "1G"    # skip files above this size
+#   host: ""                     # hostname recorded on this job's snapshots
+#   read_concurrency: 0          # concurrent file reads, 0 = restic default
+#   extra_backup_args: []        # any other `restic backup` flags
+
+# Patterns to skip, added to config/common_exclude.yaml (which applies to every
+# job while use_common_exclude is true in config.yaml). restic --exclude pattern
+# syntax; * and ? are wildcards.
+# exclude:
+#   - "Downloads/"
+#   - "*.tmp"
+
+# Set false to ignore config/common_exclude.yaml for this job and use only the
+# patterns above (default: the global setting).
+# use_common_exclude: true

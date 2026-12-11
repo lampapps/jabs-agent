@@ -1,0 +1,56 @@
+# =============================================================================
+# Template: rsync, Immich library mirrored to a second location, with its database dumped first
+# =============================================================================
+# The pre_backup command dumps the Immich PostgreSQL database into a folder
+# inside the library, then the pair mirrors the library, so the copy always holds
+# a database dump that matches its files. The dump is named the way Immich's
+# restore page expects (immich-db-backup-<time>-v<immich>-pg<postgres>.sql.gz).
+# The post_backup command keeps only the newest dumps. See docs/hooks.md,
+# hooks/immich-db-dump.sh and hooks/prune-old-files.sh.
+#
+# Requirements: the agent runs as root, which can run `docker`. The job may
+# write only to the folders listed by `jabs-agent paths`; each hook's `dir` is
+# added to that list. Change the /opt/jabs-agent paths if the agent is
+# installed somewhere else.
+
+type: rsync
+
+# Identifies this job on the dashboard and in the agent's state. Never edit or
+# copy it (a copied job file needs its own id: delete the line and run
+# `jabs-agent job adopt`).
+job_id: "00000000-0000-4000-8000-000000000000"
+
+# Name shown on the dashboard.
+job_name: "example"
+
+# Immich's UPLOAD_LOCATION is the source. Name the pair and do not rename it.
+pairs:
+  - name: "immich-library"
+    source: "/mnt/nas1/immich"
+    destination: "/mnt/nas2/immich"
+
+schedules:
+  - cron: "0 3 * * *"    # 3:00 AM daily
+    enabled: false
+
+# Dump the database into the source folder first. A failure stops the job and
+# every pair is reported failed, with the last good dump left in place.
+pre_backup:
+  # The script and its arguments, as a list run without a shell: the Immich
+  # database container (default immich_postgres). A second argument would be the
+  # folder to write to and a third the Immich URL (default
+  # http://localhost:2283, asked for its version for the file name).
+  - command: ["/opt/jabs-agent/hooks/immich-db-dump.sh", "immich_postgres"]
+    # Working folder: created if needed, made writable in the job's sandbox and
+    # passed to the script as JABS_HOOK_DIR, which is where it writes the dump.
+    # Keep it inside the source so the pair copies the dump with the library.
+    dir: "/mnt/nas1/immich/db-dump"
+    timeout: 1800    # seconds before the command is killed
+
+# Keep the newest 14 dumps and delete older ones (only after a successful job).
+post_backup:
+  # Arguments: the file name pattern and how many files to keep. Only matching
+  # files directly in dir are considered, newest first.
+  - command: ["/opt/jabs-agent/hooks/prune-old-files.sh", "immich-db-backup-*.sql.gz", "14"]
+    dir: "/mnt/nas1/immich/db-dump"    # the folder to prune
+    on_failure: ignore                  # a failed prune never changes the job's result

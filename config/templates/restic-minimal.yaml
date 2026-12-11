@@ -1,0 +1,35 @@
+# =============================================================================
+# Template: restic, only what a job needs to work: a name, the paths and a schedule
+# =============================================================================
+# Everything else comes from config.yaml. See restic-full.yaml for every setting
+# a job can override (user, max_duration, hooks, retention, repository, restic
+# options, excludes, tags).
+
+type: restic
+
+# Identifies this job on the dashboard and in the agent's state. Never edit or
+# copy it (a copied job file needs its own id: delete the line and run
+# `jabs-agent job adopt`).
+job_id: "00000000-0000-4000-8000-000000000000"
+
+# Name shown in the console and on the dashboard.
+job_name: "example"
+
+# One or more paths to back up into a single snapshot.
+paths:
+  - "/path/to/back/up"
+
+# When to run, as a 5-field cron expression. Set enabled to true to start.
+schedules:
+  - cron: "0 3 * * *"    # 3:00 AM daily
+    enabled: false
+
+# Repository for this job (default: restic.repo_path in config.yaml).
+# repo_path: "/mnt/nas/restic/backups"                 # local path or mounted share
+
+# Patterns to skip, added to config/common_exclude.yaml (which applies to every
+# job while use_common_exclude is true in config.yaml). restic --exclude pattern
+# syntax; * and ? are wildcards.
+# exclude:
+#   - "Downloads/"
+#   - "*.tmp"
