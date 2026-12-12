@@ -223,3 +223,8 @@ class TestResticStreaming:
         monkeypatch.setenv("RESTIC_BIN", str(script))
         summary = restic.backup("/repo", ["/data"], password="hunter2", on_progress=lambda event: None)
         assert summary["pw"] == "hunter2" and summary["repo"] == "/repo" and "hunter2" not in json.dumps(summary["argv"])
+
+
+def test_child_gets_a_home_when_the_environment_has_none():
+    code, out, _ = proc.execute(py("import os; print(os.environ.get('HOME', ''))"), {"PATH": os.environ["PATH"]})
+    assert code == 0 and out.strip() not in ("", "None")

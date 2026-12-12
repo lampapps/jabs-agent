@@ -37,9 +37,12 @@ def popen_kwargs(name: Optional[str]) -> dict:
 
 
 def apply_identity(env: dict, name: Optional[str]) -> dict:
-    """A copy of `env` with HOME, USER and LOGNAME of the user the child runs as."""
+    """A copy of `env` with HOME, USER and LOGNAME of the user the child runs as. Without a named user, a HOME that
+    is missing (a transient systemd unit does not set one) is filled in, or restic cannot find its cache directory."""
     result = dict(env)
     if name:
         entry = lookup(name)
         result.update({"HOME": entry.pw_dir, "USER": name, "LOGNAME": name})
+    elif not result.get("HOME"):
+        result["HOME"] = home_of(None)
     return result
