@@ -66,7 +66,7 @@ def jobs_payload(jobs: list) -> list:
         else:
             targets = [{"target_id": pair.resolved_name(), "target_label": job.label(pair), "source": pair.source,
                         "destination": pair.destination} for pair in job.pairs]
-        payload.append({"job_id": job.job_id, "job_name": job.name,
+        payload.append({"job_id": job.job_id, "job_name": job.name, "job_type": job.type,
                         "schedules": [{"cron": s.cron, "enabled": s.enabled} for s in job.schedules],
                         "targets": targets})
     return payload

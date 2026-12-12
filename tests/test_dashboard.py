@@ -103,7 +103,7 @@ class TestJobs:
         job = make_job(job_id="id-1", name="jim-home", paths=["/home/jim", "/etc"],
                        repo_path="s3:s3.amazonaws.com/b/jim",
                        schedules=[Schedule(cron="0 0 * * *", enabled=True), Schedule(cron="0 9 * * 1", enabled=False)])
-        assert dashboard.jobs_payload([job]) == [{"job_id": "id-1", "job_name": "jim-home", "schedules": [
+        assert dashboard.jobs_payload([job]) == [{"job_id": "id-1", "job_name": "jim-home", "job_type": "restic", "schedules": [
             {"cron": "0 0 * * *", "enabled": True}, {"cron": "0 9 * * 1", "enabled": False}], "targets": [{
                 "target_id": "id-1", "target_label": "jim-home", "source": "/home/jim\n/etc",
                 "destination": "s3:s3.amazonaws.com/b/jim"}]}]
@@ -111,7 +111,7 @@ class TestJobs:
     def test_an_rsync_job_has_one_target_per_pair_identified_by_the_pair_name(self, tmp_path):
         job = make_rsync_job(tmp_path / "docs", tmp_path / "out", name="sync")
         (entry,) = dashboard.jobs_payload([job])
-        assert entry["job_name"] == "sync"
+        assert entry["job_name"] == "sync" and entry["job_type"] == "rsync"
         assert entry["targets"] == [{"target_id": "docs", "target_label": "sync:docs",
                                      "source": str(tmp_path / "docs"), "destination": str(tmp_path / "out")}]
 
