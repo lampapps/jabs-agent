@@ -1,5 +1,5 @@
 # =============================================================================
-# Template: rsync, only what a job needs to work: a name, one pair of directories and a schedule
+# Template: rsync, only what a job needs to work and a few common overrides.
 # =============================================================================
 # Everything else comes from config.yaml. See rsync-full.yaml for every setting
 # a job can override (verify, stop time, user, max_duration, excludes, rsync
@@ -33,3 +33,12 @@ pairs:
 schedules:
   - cron: "0 2 * * *"    # 2:00 AM daily
     enabled: false
+
+# Patterns to skip in every pair, added to config/common_exclude.yaml (which
+# applies to every job while use_common_exclude is true in config.yaml).
+# rsync --exclude pattern syntax: a trailing slash matches a directory, * and ?
+# are wildcards. With delete on, an excluded file is also removed from the
+# destination.
+# exclude:
+#   - "Downloads/"
+#   - "*.iso"

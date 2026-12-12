@@ -21,13 +21,7 @@ REFRESH_S = 5
 
 class ServicePane(Pane):
     TAB_ID = "service"
-    TAB_TITLE = "7 Service"
-    ACTIONS = {
-        "service.start": "do_start", "service.stop": "do_stop", "service.enable": "do_enable",
-        "service.disable": "do_disable", "service.live": "do_live", "service.older": "do_older",
-        "service.install": "do_install",
-        "service.update": "do_update",
-    }
+    TAB_TITLE = "6 Service"
     BINDINGS = [
         Binding("u", "start", "Start"), Binding("p", "stop", "Stop"), Binding("a", "enable", "Enable"),
         Binding("x", "disable", "Disable"), Binding("i", "install", "Install/reinstall"),
@@ -48,13 +42,6 @@ class ServicePane(Pane):
     def compose(self) -> ComposeResult:
         yield Static("", id="service-note", markup=False, classes="note")
         yield DataTable(id="units", cursor_type="row", zebra_stripes=True)
-        with Horizontal(classes="buttons"):
-            yield Button("Start (run a tick now)", id="start")
-            yield Button("Stop", id="stop", variant="warning")
-            yield Button("Enable timer", id="enable")
-            yield Button("Disable timer", id="disable", variant="warning")
-            yield Button("Install / reinstall units", id="install")
-            yield Button("Update", id="update", variant="primary")
         with Horizontal(id="journal-filters"):
             yield Select(journal.RANGES, value=journal.DEFAULT_RANGE, allow_blank=False, compact=True, id="range")
             yield Select(journal.PRIORITIES, value="", allow_blank=False, compact=True, id="priority")
@@ -126,7 +113,7 @@ class ServicePane(Pane):
             await self.admin.show("No unit", "Select a unit first.")
             return
         if service.is_job_unit(unit):
-            await self.admin.show("Job logs", "Job runs are started and stopped on the Run tab; this row only shows "
+            await self.admin.show("Job logs", "Job runs are started and stopped on the Jobs tab; this row only shows "
                                               "their log.")
             return
         if warning:

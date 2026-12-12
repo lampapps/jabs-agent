@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from app import __main__ as cli
-from app import mailer, ops, runner, settings, state, systemd
+from app import config, mailer, ops, runner, settings, state, systemd
 from app.config import Remote
 from app.engines import restic
 
@@ -390,6 +390,29 @@ class TestRepositoryCommands:
         assert "Searching repo: /repo" in out and "2 match(es)" in out and out.count("/d/report.txt") == 1
         monkeypatch.setattr(restic, "find", lambda *a, **k: [])
         assert main("find", "zzz") == 0 and "No matches" in capsys.readouterr().out
+
+    def test_repo_option_points_check_find_and_init_at_another_repository(self, monkeypatch, capsys):
+        seen = []
+        monkeypatch.setattr(restic, "check", lambda repo, *a, **k: seen.append(("check", repo)))
+        monkeypatch.setattr(restic, "repo_exists", lambda repo, *a, **k: seen.append(("exists", repo)) or False)
+        monkeypatch.setattr(restic, "init_repo", lambda repo, *a, **k: seen.append(("init", repo)))
+        monkeypatch.setattr(restic, "find", lambda repo, pattern, **k: seen.append(("find", repo)) or [])
+        assert main("check", "--repo", "/other") == 0
+        assert main("init-repo", "--repo", "/other") == 0
+        assert main("find", "x", "--repo", "/other") == 0
+        assert main("check") == 0
+        assert seen == [("check", "/other"), ("exists", "/other"), ("init", "/other"), ("find", "/other"),
+                        ("check", "/repo")]
+        assert "Searching repo: /other" in capsys.readouterr().out
+
+    def test_find_by_snapshot_groups_matches_per_snapshot(self, monkeypatch):
+        monkeypatch.setattr(restic, "find", lambda repo, pattern, **k: [
+            {"snapshot": "a" * 64, "matches": [{"path": "/d/b.txt"}, {"path": "/d/a.txt"}, {"path": "/d/a.txt"}]},
+            {"snapshot": "b" * 64, "matches": []},
+            {"snapshot": "c" * 64, "matches": [{"path": "/e/c.txt"}]}])
+        found = ops.find_by_snapshot(config.load_config(), "txt", "/other")
+        assert found == [{"snapshot": "a" * 64, "paths": ["/d/a.txt", "/d/b.txt"]},
+                         {"snapshot": "c" * 64, "paths": ["/e/c.txt"]}]
 
 
 class TestMisc:

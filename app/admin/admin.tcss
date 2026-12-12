@@ -43,12 +43,12 @@ RichLog {
 }
 
 #units {
-    height: auto;
-    max-height: 8;
+    height: 2fr;
+    min-height: 8;
 }
 
 #journal {
-    height: 1fr;
+    height: 3fr;
     min-height: 6;
     border: round $primary-darken-2;
 }

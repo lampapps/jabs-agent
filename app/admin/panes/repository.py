@@ -1,7 +1,6 @@
-"""Repository tab: snapshots, browsing, finding and restoring files, and checking the repository."""
+"""Repository tab: snapshots of any repository the config knows, browsing, finding and restoring files, checks."""
 
 import asyncio
-from pathlib import Path
 from typing import Optional
 
 from textual import on
@@ -14,21 +13,17 @@ from ... import config, ops
 from ...engines.restic import ResticError
 from ..app import Pane
 from ..browser import SnapshotBrowser
-from ..logs import audit
+
+MAX_FOUND = 200
 
 
 class RepositoryPane(Pane):
     TAB_ID = "repository"
-    TAB_TITLE = "5 Repository"
-    ACTIONS = {
-        "repository.snapshots": "reload", "repository.ls": "do_ls", "repository.restore": "do_restore",
-        "repository.find": "do_find", "repository.check": "do_check", "repository.init": "do_init",
-        "repository.browse": "do_browse", "repository.pick": "do_pick_repo",
-    }
+    TAB_TITLE = "4 Repository"
     BINDINGS = [
-        Binding("b", "browse", "Browse"), Binding("p", "pick_repo", "Repository"),
-        Binding("l", "ls", "List files"), Binding("o", "restore", "Restore"), Binding("f", "find", "Find a file"),
-        Binding("c", "check", "Check"), Binding("i", "init", "Init"), Binding("j", "job_filter", "Filter by job"),
+        Binding("b", "browse", "Browse & restore"), Binding("p", "pick_repo", "Repository"),
+        Binding("f", "find", "Find a file"), Binding("c", "check", "Check"), Binding("i", "init", "Init"),
+        Binding("j", "job_filter", "Filter by job"),
     ]
 
     def __init__(self) -> None:
@@ -44,8 +39,6 @@ class RepositoryPane(Pane):
         with Horizontal(classes="buttons"):
             yield Button("Browse & restore", id="browse", variant="primary")
             yield Button("Repository", id="pick_repo")
-            yield Button("List files", id="ls")
-            yield Button("Restore", id="restore")
             yield Button("Find a file", id="find")
             yield Button("Filter by job", id="job_filter")
             yield Button("Check", id="check")
@@ -72,6 +65,7 @@ class RepositoryPane(Pane):
             note.update(f"Cannot read the repository:\n{exc}")
             return
         table.clear()
+        self._labels = {}
         for snap in sorted(snapshots, key=lambda s: s.get("time", ""), reverse=True):
             short, stamp, host, tags, paths = ops.snapshot_fields(snap)
             table.add_row(short, stamp, host, tags, paths, key=short)
@@ -89,14 +83,9 @@ class RepositoryPane(Pane):
             await self.admin.show("No snapshot selected", "Select a snapshot in the table first.")
         return snapshot
 
-    async def _configured_repo_only(self) -> bool:
-        """The command-line based actions work on the configured repo_path; refuse them for another repository."""
-        if self._repo is None:
-            return False
-        await self.admin.show("Another repository is selected", "This action works on the repository set as repo_path "
-                              "in config.yaml. Press p and choose it again, or use Browse & restore (b), which "
-                              "lists, searches and restores in the selected repository.")
-        return True
+    def _repo_args(self) -> list:
+        """The command-line option that points a command at the selected repository (none for the configured one)."""
+        return ["--repo", self._repo] if self._repo else []
 
     async def do_pick_repo(self) -> None:
         cfg = await asyncio.to_thread(config.load_config)
@@ -119,55 +108,8 @@ class RepositoryPane(Pane):
         repo = ops.repo_path(cfg, self._repo)
         await self.admin.push_screen_wait(SnapshotBrowser(repo, snapshot, self._labels.get(snapshot, "")))
 
-    async def do_ls(self) -> None:
-        if await self._configured_repo_only():
-            return
-        snapshot = await self._snapshot()
-        if snapshot is None:
-            return
-        fields = [{"key": "path", "label": "Only below this path (optional)", "kind": "text",
-                   "help": "Empty lists every file in the snapshot, which can be very long."}]
-        values = await self.admin.form(f"List files in {snapshot}", fields, lambda v: v, "List")
-        if values is None:
-            return
-        await self.admin.run_command(f"Files in {snapshot}", ["ls", snapshot, *([values["path"]] if values["path"] else [])])
-
-    async def do_restore(self) -> None:
-        if await self._configured_repo_only():
-            return
-        snapshot = await self._snapshot()
-        if snapshot is None:
-            return
-        fields = [
-            {"key": "target", "label": "Restore into this directory", "kind": "text",
-             "value": str(Path.home() / f"restore-{snapshot}"), "help": "Created if missing. Files with the same names are overwritten."},
-            {"key": "path", "label": "Only this path from the snapshot (optional)", "kind": "text",
-             "help": "Empty restores the whole snapshot."},
-        ]
-
-        def submit(values: dict) -> dict:
-            if not values["target"]:
-                raise ValueError("enter a directory to restore into")
-            return values
-
-        values = await self.admin.form(f"Restore {snapshot}", fields, submit, "Restore")
-        if values is None:
-            return
-        target = Path(values["target"]).expanduser()
-        if target.exists() and any(target.iterdir()):
-            ok, _ = await self.admin.confirm(
-                "Directory is not empty", f"{target} already has files. Restoring writes over files with the same names.",
-                confirm="Restore anyway", danger=True)
-            if not ok:
-                return
-        args = ["restore", snapshot, str(target), *(["--path", values["path"]] if values["path"] else [])]
-        audit("restore started", snapshot=snapshot, target=target, path=values["path"] or "-")
-        code = await self.admin.run_command(f"Restore {snapshot}", args)
-        audit("restore finished", snapshot=snapshot, exit=code)
-
     async def do_find(self) -> None:
-        if await self._configured_repo_only():
-            return
+        """Search every snapshot of the selected repository; choosing a snapshot opens it with the search done."""
         fields = [{"key": "query", "label": "File name or part of a path", "kind": "text",
                    "help": "Case-insensitive; * and ? work as wildcards."}]
 
@@ -177,12 +119,42 @@ class RepositoryPane(Pane):
             return values
 
         values = await self.admin.form("Find a file in all snapshots", fields, submit, "Search")
-        if values is not None:
-            await self.admin.run_command(f"Find '{values['query']}'", ["find", values["query"]])
+        if values is None:
+            return
+        query = values["query"]
+        try:
+            cfg = await asyncio.to_thread(config.load_config)
+            repo = ops.repo_path(cfg, self._repo)
+            self.notify(f"Searching {repo} ...")
+            found = await asyncio.to_thread(ops.find_by_snapshot, cfg, query, self._repo)
+            snaps = await asyncio.to_thread(ops.snapshot_list, cfg, None, self._repo) if found else []
+        except (config.ConfigError, ResticError) as exc:
+            await self.admin.error(str(exc))
+            return
+        if not found:
+            await self.admin.show("Find a file", f"No file matching '{query}' in any snapshot of {repo}.")
+            return
+        labels = {}
+        for snap in snaps:
+            short, stamp, _host, _tags, paths = ops.snapshot_fields(snap)
+            labels[short] = f"{stamp}  {paths}"
+        options = []
+        for hit in found:
+            short = hit["snapshot"][:8]
+            label = next((text for key, text in labels.items() if hit["snapshot"].startswith(key)), "")
+            stamp = label.split("  ")[0]
+            options.append((stamp, f"{short}  {stamp}  {len(hit['paths'])} match(es), e.g. {hit['paths'][0]}",
+                            (short, label)))
+        options.sort(key=lambda o: o[0], reverse=True)
+        title = f"'{query}' found in {len(found)} snapshot(s)" + (f" (newest {MAX_FOUND} listed)" if len(found) > MAX_FOUND
+                                                                  else "")
+        while True:
+            choice = await self.admin.pick(title, [(text, value) for _, text, value in options[:MAX_FOUND]])
+            if choice is None:
+                return
+            await self.admin.push_screen_wait(SnapshotBrowser(repo, choice[0], choice[1], query))
 
     async def do_check(self) -> None:
-        if await self._configured_repo_only():
-            return
         choice = await self.admin.choose(
             "Check the repository", "A quick check reads only metadata. Reading data takes much longer and downloads "
             "from remote repositories.",
@@ -190,16 +162,16 @@ class RepositoryPane(Pane):
              ("Read all data (deep)", ["--deep"]), ("Cancel", None)])
         if choice is None:
             return
-        await self.admin.run_command("Repository check", ["check", *choice])
+        await self.admin.run_command("Repository check", ["check", *self._repo_args(), *choice])
 
     async def do_init(self) -> None:
-        if await self._configured_repo_only():
-            return
-        ok, _ = await self.admin.confirm("Create the repository", "Creates the restic repository at the configured "
-                                         "repo_path if it does not exist yet (nothing happens if it does).", confirm="Create")
+        cfg = await asyncio.to_thread(config.load_config)
+        ok, _ = await self.admin.confirm("Create the repository", f"Creates the restic repository at "
+                                         f"{self._repo or cfg.restic.repo_path or 'repo_path'} if it does not exist "
+                                         "yet (nothing happens if it does).", confirm="Create")
         if not ok:
             return
-        await self.admin.run_command("Create the repository", ["init-repo"])
+        await self.admin.run_command("Create the repository", ["init-repo", *self._repo_args()])
         await self.reload()
 
     async def do_job_filter(self) -> None:
@@ -220,12 +192,6 @@ class RepositoryPane(Pane):
 
     def action_pick_repo(self) -> None:
         self.admin.spawn(self.do_pick_repo)
-
-    def action_ls(self) -> None:
-        self.admin.spawn(self.do_ls)
-
-    def action_restore(self) -> None:
-        self.admin.spawn(self.do_restore)
 
     def action_find(self) -> None:
         self.admin.spawn(self.do_find)

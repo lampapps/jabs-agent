@@ -34,12 +34,12 @@ Scheduled runs are started by the one-minute tick; a manual run takes the same p
 
 | Command | Does |
 | --- | --- |
-| `jabs-agent init-repo [JOB]` | Create the repository if it does not exist |
+| `jabs-agent init-repo [--repo PATH]` | Create the repository if it does not exist (`repo_path` unless `--repo`) |
 | `jabs-agent snapshots [--job JOB]` | List snapshots |
 | `jabs-agent ls SNAPSHOT` | List files in a snapshot |
-| `jabs-agent find PART_OF_NAME` | Search all snapshots for a file |
+| `jabs-agent find PART_OF_NAME [--repo PATH]` | Search all snapshots for a file |
 | `jabs-agent restore SNAPSHOT TARGET [--path P]` | Restore a snapshot, or one path of it, into a directory |
-| `jabs-agent check [--deep] [--subset 5%]` | Verify the repository: metadata only, a sample, or all data |
+| `jabs-agent check [--deep] [--subset 5%] [--repo PATH]` | Verify the repository: metadata only, a sample, or all data |
 
 ## Rsync verification
 

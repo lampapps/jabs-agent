@@ -22,9 +22,7 @@ STATE_TEXT = {"ok": "OK", "warn": "WARNING", "error": "INVALID", "missing": "mis
 
 class FilesPane(Pane):
     TAB_ID = "files"
-    TAB_TITLE = "4 Files"
-    ACTIONS = {"files.validate": "do_validate", "files.edit": "do_edit", "files.secrets": "do_secrets",
-               "files.permissions": "do_permissions"}
+    TAB_TITLE = "3 Files"
     BINDINGS = [Binding("e", "edit", "Edit in editor"), Binding("v", "validate", "Validate all"),
                 Binding("c", "secrets", "Create password files"), Binding("p", "permissions", "Permissions")]
 

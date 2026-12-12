@@ -1,5 +1,5 @@
 # =============================================================================
-# Template: restic, only what a job needs to work: a name, the paths and a schedule
+# Template: restic, only what a job needs to work and a few common overrides.
 # =============================================================================
 # Everything else comes from config.yaml. See restic-full.yaml for every setting
 # a job can override (user, max_duration, hooks, retention, repository, restic
@@ -14,6 +14,14 @@ job_id: "00000000-0000-4000-8000-000000000000"
 
 # Name shown in the console and on the dashboard.
 job_name: "example"
+
+# Tags identify this job's snapshots in the machine's shared repository and
+# scope `forget --prune`, `find` and size reporting to just this job. Omit them
+# and the job's id is the tag, which is stable even if the job is renamed. Set
+# them only to keep the tag of snapshots taken earlier, and then never change
+# them: snapshots with an old tag fall outside the job's retention.
+# tags:
+#   - "example"
 
 # One or more paths to back up into a single snapshot.
 paths:

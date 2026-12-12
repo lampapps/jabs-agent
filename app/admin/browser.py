@@ -71,9 +71,10 @@ class SnapshotBrowser(ModalScreen):
         Binding("o", "restore", "Restore marked"),
     ]
 
-    def __init__(self, repo: str, snapshot: str, label: str = "") -> None:
+    def __init__(self, repo: str, snapshot: str, label: str = "", search: str = "") -> None:
         super().__init__()
         self.repo, self.snapshot, self.label = repo, snapshot, label
+        self.initial_search = search
         self.marked: set = set()
         self._results: list = []
 
@@ -99,6 +100,9 @@ class SnapshotBrowser(ModalScreen):
         self.query_one("#results").display = False
         self.run_worker(self._load(tree.root, expand=True), group="browse")
         tree.focus()
+        if self.initial_search:
+            self.query_one("#search", Input).value = self.initial_search
+            self.run_worker(self._run_search(self.initial_search), group="search", exclusive=True)
 
     # ---------------------------------------------------------------- tree
 

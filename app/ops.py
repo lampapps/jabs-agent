@@ -53,9 +53,9 @@ def repo_choices(cfg: Config) -> list:
 
 # ---------------------------------------------------------------- repository
 
-def init_repository(cfg: Config) -> bool:
-    """Create the repository unless it exists; True when it was created."""
-    repo, (password, password_file) = repo_path(cfg), credentials()
+def init_repository(cfg: Config, repo: Optional[str] = None) -> bool:
+    """Create the repository (`repo`, else repo_path) unless it exists; True when it was created."""
+    repo, (password, password_file) = repo_path(cfg, repo), credentials()
     global_args = restic.global_args_from(cfg.restic.options)
     if restic.repo_exists(repo, password, password_file, global_args=global_args):
         return False
@@ -69,9 +69,10 @@ def check_label(deep: bool = False, subset: Optional[str] = None) -> str:
             else "quick check (metadata only)")
 
 
-def check_repository(cfg: Config, deep: bool = False, subset: Optional[str] = None) -> None:
-    """Verify the repository; raises ResticError when it is damaged."""
-    repo, (password, password_file) = repo_path(cfg), credentials()
+def check_repository(cfg: Config, deep: bool = False, subset: Optional[str] = None,
+                     repo: Optional[str] = None) -> None:
+    """Verify the repository (`repo`, else repo_path); raises ResticError when it is damaged."""
+    repo, (password, password_file) = repo_path(cfg, repo), credentials()
     restic.check(repo, password, password_file, read_data=(deep or bool(subset)) and not subset,
                  read_data_subset=subset, global_args=restic.global_args_from(cfg.restic.options))
 
@@ -127,9 +128,23 @@ def search_snapshot(cfg: Config, snapshot: str, query: str, repo: Optional[str] 
     return matches
 
 
-def find_matches(cfg: Config, query: str) -> list:
-    repo, (password, password_file) = repo_path(cfg), credentials()
+def find_matches(cfg: Config, query: str, repo: Optional[str] = None) -> list:
+    repo, (password, password_file) = repo_path(cfg, repo), credentials()
     return search.find_paths(repo, query, password, password_file, restic.global_args_from(cfg.restic.options))
+
+
+def find_by_snapshot(cfg: Config, query: str, repo: Optional[str] = None) -> list:
+    """Matches of a partial case-insensitive name in every snapshot of a repository, as
+    {"snapshot": id, "paths": [...]} (restic reports each snapshot with its own matches)."""
+    repo, (password, password_file) = repo_path(cfg, repo), credentials()
+    results = restic.find(repo, search.build_pattern(query), password=password, password_file=password_file,
+                          global_args=restic.global_args_from(cfg.restic.options))
+    found = []
+    for entry in results:
+        paths = sorted({m["path"] for m in entry.get("matches", []) if m.get("path")})
+        if entry.get("snapshot") and paths:
+            found.append({"snapshot": entry["snapshot"], "paths": paths})
+    return found
 
 
 def restore_snapshot(cfg: Config, snapshot: str, target: str, path=None, repo: Optional[str] = None) -> None:

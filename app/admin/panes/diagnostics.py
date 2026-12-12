@@ -17,12 +17,7 @@ from ..logs import audit
 
 class DiagnosticsPane(Pane):
     TAB_ID = "diagnostics"
-    TAB_TITLE = "8 Diagnostics"
-    ACTIONS = {
-        "diagnostics.tick": "do_tick", "diagnostics.testmail": "do_testmail", "diagnostics.storage": "do_storage",
-        "diagnostics.paths": "do_paths", "diagnostics.reset": "do_reset",
-        "diagnostics.dashboard": "do_dashboard", "diagnostics.state": "do_state",
-    }
+    TAB_TITLE = "7 Diagnostics"
     BINDINGS = [
         Binding("t", "tick", "Run tick"), Binding("m", "testmail", "Test mail"), Binding("s", "storage", "Storage"),
         Binding("h", "dashboard", "Dashboard link"), Binding("e", "state", "State"), Binding("p", "paths", "Paths"),

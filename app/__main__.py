@@ -148,9 +148,9 @@ def _cmd_permissions(args: argparse.Namespace, cfg: Config, _client: Client) -> 
     return 1
 
 
-def _cmd_init_repo(_args: argparse.Namespace, cfg: Config, _client: Client) -> int:
-    repo = ops.repo_path(cfg)
-    if not ops.init_repository(cfg):
+def _cmd_init_repo(args: argparse.Namespace, cfg: Config, _client: Client) -> int:
+    repo = ops.repo_path(cfg, args.repo)
+    if not ops.init_repository(cfg, args.repo):
         print(f"Repository already exists: {repo}")
         return 0
     print(f"Initialized new restic repository: {repo}")
@@ -158,9 +158,9 @@ def _cmd_init_repo(_args: argparse.Namespace, cfg: Config, _client: Client) -> i
 
 
 def _cmd_check(args: argparse.Namespace, cfg: Config, _client: Client) -> int:
-    print(f"Running {ops.check_label(args.deep, args.subset)} against {ops.repo_path(cfg)} ...")
+    print(f"Running {ops.check_label(args.deep, args.subset)} against {ops.repo_path(cfg, args.repo)} ...")
     try:
-        ops.check_repository(cfg, args.deep, args.subset)
+        ops.check_repository(cfg, args.deep, args.subset, args.repo)
     except ResticError as exc:
         print(f"Repository check FAILED: {exc}", file=sys.stderr)
         return 1
@@ -191,7 +191,7 @@ def _cmd_restore(args: argparse.Namespace, cfg: Config, _client: Client) -> int:
 
 
 def _cmd_find(args: argparse.Namespace, cfg: Config, _client: Client) -> int:
-    ops.repo_path(cfg), ops.credentials()
+    ops.repo_path(cfg, args.repo), ops.credentials()
     query = args.query
     if not query:
         try:
@@ -202,8 +202,8 @@ def _cmd_find(args: argparse.Namespace, cfg: Config, _client: Client) -> int:
     if not query:
         print("No search term given.", file=sys.stderr)
         return 1
-    print(f"Searching repo: {ops.repo_path(cfg)}")
-    paths = ops.find_matches(cfg, query)
+    print(f"Searching repo: {ops.repo_path(cfg, args.repo)}")
+    paths = ops.find_matches(cfg, query, args.repo)
     if not paths:
         print(f"No matches found for '{query}'.")
         return 0
@@ -372,8 +372,10 @@ def build_parser() -> argparse.ArgumentParser:
     add("secrets", _cmd_secrets, "create the empty password file of each remote that lacks one and list them")
     add("permissions", _cmd_permissions, "check the owner and mode of config, secrets and .env").add_argument(
         "--fix", action="store_true", help="correct them")
-    add("init-repo", _cmd_init_repo, "create the restic repository if it does not exist")
+    add("init-repo", _cmd_init_repo, "create the restic repository if it does not exist").add_argument(
+        "--repo", help="repository to create (default: repo_path in config.yaml)")
     check = add("check", _cmd_check, "verify the repository (metadata only unless --deep or --subset)")
+    check.add_argument("--repo", help="repository to check (default: repo_path in config.yaml)")
     check.add_argument("--deep", action="store_true", help="read all data back (slow)")
     check.add_argument("--subset", metavar="PERCENT_OR_SIZE", help="read only this part of the data, e.g. 5%% or 500M")
     snaps = add("snapshots", _cmd_snapshots, "list snapshots")
@@ -387,6 +389,7 @@ def build_parser() -> argparse.ArgumentParser:
     restore.add_argument("--path", help="restore only this path inside the snapshot")
     find = add("find", _cmd_find, "search all snapshots for a file by partial name")
     find.add_argument("query", nargs="?")
+    find.add_argument("--repo", help="repository to search (default: repo_path in config.yaml)")
     add("jobs", _cmd_jobs, "list jobs with their next and last run")
     job = add("job", _cmd_job_usage, "create a job file, or give existing ones a job id")
     job_sub = job.add_subparsers(dest="job_command", metavar="command")

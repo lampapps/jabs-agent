@@ -21,8 +21,7 @@ DEEP_NOTE = ("Reads and compares the content of every file on both sides. This i
 
 class VerifyPane(Pane):
     TAB_ID = "verify"
-    TAB_TITLE = "6 Verify"
-    ACTIONS = {"verify.run": "do_verify", "verify.remotes": "do_remotes"}
+    TAB_TITLE = "5 Verify"
     BINDINGS = [
         Binding("v", "quick", "Quick verify"), Binding("d", "deep", "Deep verify"), Binding("a", "all", "Verify all"),
         Binding("m", "remotes", "Check remotes"),

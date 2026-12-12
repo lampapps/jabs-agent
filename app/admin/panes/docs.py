@@ -34,8 +34,7 @@ class DocViewer(MarkdownViewer):
 
 class DocsPane(Pane):
     TAB_ID = "docs"
-    TAB_TITLE = "9 Docs"
-    ACTIONS: dict = {}
+    TAB_TITLE = "8 Docs"
     BINDINGS = [Binding("f", "focus_files", "File list"), Binding("b", "back", "Back")]
 
     def __init__(self) -> None:

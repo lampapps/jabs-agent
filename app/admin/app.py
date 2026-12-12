@@ -20,11 +20,10 @@ from .logs import Capture
 
 
 class Pane(Vertical):
-    """One tab. `ACTIONS` maps console action ids to the methods that perform them (see admin.COVERAGE)."""
+    """One tab of the console."""
 
     TAB_ID = ""
     TAB_TITLE = ""
-    ACTIONS: dict = {}
 
     async def reload(self) -> None:
         """Refresh what the tab shows; called when it is opened and on 'r'."""
@@ -58,14 +57,13 @@ class AdminApp(App):
         Binding("q", "quit", "Quit"),
         Binding("r", "refresh_pane", "Refresh"),
         Binding("1", "tab('jobs')", "Jobs", show=False),
-        Binding("2", "tab('run')", "Run", show=False),
-        Binding("3", "tab('status')", "Status", show=False),
-        Binding("4", "tab('files')", "Files", show=False),
-        Binding("5", "tab('repository')", "Repository", show=False),
-        Binding("6", "tab('verify')", "Verify", show=False),
-        Binding("7", "tab('service')", "Service", show=False),
-        Binding("8", "tab('diagnostics')", "Diagnostics", show=False),
-        Binding("9", "tab('docs')", "Docs", show=False),
+        Binding("2", "tab('status')", "Status", show=False),
+        Binding("3", "tab('files')", "Files", show=False),
+        Binding("4", "tab('repository')", "Repository", show=False),
+        Binding("5", "tab('verify')", "Verify", show=False),
+        Binding("6", "tab('service')", "Service", show=False),
+        Binding("7", "tab('diagnostics')", "Diagnostics", show=False),
+        Binding("8", "tab('docs')", "Docs", show=False),
     ]
 
     def __init__(self, capture: Optional[Capture] = None):

@@ -17,7 +17,6 @@ from app.admin.panes.docs import DocsPane
 from app.admin.panes.files import FilesPane
 from app.admin.panes.jobs import JobsPane
 from app.admin.panes.repository import RepositoryPane
-from app.admin.panes.run import RunPane
 from app.admin.panes.service import ServicePane
 from app.admin.panes.status import StatusPane
 from app.admin.panes.verify import VerifyPane
@@ -64,6 +63,10 @@ async def press(pilot, app, button_id):
 
 def pane_button(app, pane, button_id):
     return app.query_one(pane).query_one(f"#{button_id}", Button)
+
+
+def pane_action(app, pane, name):
+    getattr(app.query_one(pane), f"action_{name}")()
 
 
 def table_rows(app, table_id):
@@ -147,8 +150,8 @@ class TestStartup:
         async def scenario(app, pilot):
             tabs = app.query_one(TabbedContent)
             assert tabs.active == "jobs"
-            for key, tab in (("2", "run"), ("3", "status"), ("4", "files"), ("5", "repository"), ("6", "verify"),
-                             ("7", "service"), ("8", "diagnostics"), ("9", "docs"), ("1", "jobs")):
+            for key, tab in (("2", "status"), ("3", "files"), ("4", "repository"), ("5", "verify"),
+                             ("6", "service"), ("7", "diagnostics"), ("8", "docs"), ("1", "jobs")):
                 await pilot.press(key)
                 await pilot.pause(0.1)
                 assert tabs.active == tab
@@ -172,7 +175,7 @@ class TestEnvReload:
             assert not settings.restic_password()[0]
             (home / ".env").write_text("RESTIC_PASSWORD=secret\n", encoding="utf-8")
             (home / ".env").chmod(0o600)
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "4")
             await wait_for(pilot, lambda: settings.restic_password()[0])
 
         drive(scenario)
@@ -358,9 +361,9 @@ class TestJobs:
 class TestRun:
     def test_dry_run_is_preselected_and_runs_the_job_with_the_flag(self, two_jobs, child):
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
-            await wait_for(pilot, lambda: table_rows(app, "run-table"))
-            pane_button(app, RunPane, "dry_run").press()
+            await open_tab(pilot, "1")
+            await wait_for(pilot, lambda: table_rows(app, "jobs-table"))
+            pane_button(app, JobsPane, "dry_run").press()
             await wait_dialog(pilot, app, "Dry run: alpha")
             assert app.screen.query_one("#f-dry_run").value is True
             await press(pilot, app, "save")
@@ -375,9 +378,9 @@ class TestRun:
 
     def test_a_live_run_has_no_dry_run_flag_and_honours_the_options(self, two_jobs, child):
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
-            await wait_for(pilot, lambda: table_rows(app, "run-table"))
-            pane_button(app, RunPane, "live").press()
+            await open_tab(pilot, "1")
+            await wait_for(pilot, lambda: table_rows(app, "jobs-table"))
+            pane_button(app, JobsPane, "live").press()
             await wait_dialog(pilot, app, "Run: alpha")
             assert app.screen.query_one("#f-dry_run").value is False
             app.screen.query_one("#f-init").value = True
@@ -391,9 +394,9 @@ class TestRun:
 
     def test_unticking_dry_run_in_the_form_makes_it_live(self, two_jobs, child):
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
-            await wait_for(pilot, lambda: table_rows(app, "run-table"))
-            pane_button(app, RunPane, "dry_run").press()
+            await open_tab(pilot, "1")
+            await wait_for(pilot, lambda: table_rows(app, "jobs-table"))
+            pane_button(app, JobsPane, "dry_run").press()
             await wait_dialog(pilot, app, "Dry run: alpha")
             app.screen.query_one("#f-dry_run").value = False
             await press(pilot, app, "save")
@@ -404,9 +407,9 @@ class TestRun:
 
     def test_cancelling_the_form_runs_nothing(self, two_jobs, child):
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
-            await wait_for(pilot, lambda: table_rows(app, "run-table"))
-            pane_button(app, RunPane, "live").press()
+            await open_tab(pilot, "1")
+            await wait_for(pilot, lambda: table_rows(app, "jobs-table"))
+            pane_button(app, JobsPane, "live").press()
             await wait_dialog(pilot, app, "Run: alpha")
             await press(pilot, app, "cancel")
             await pilot.pause(0.2)
@@ -417,11 +420,11 @@ class TestRun:
 
     def test_the_selected_job_is_the_one_that_runs(self, two_jobs, child):
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
-            await wait_for(pilot, lambda: len(table_rows(app, "run-table")) == 2)
-            app.query_one("#run-table", DataTable).focus()
+            await open_tab(pilot, "1")
+            await wait_for(pilot, lambda: len(table_rows(app, "jobs-table")) == 2)
+            app.query_one("#jobs-table", DataTable).focus()
             await pilot.press("down")
-            pane_button(app, RunPane, "dry_run").press()
+            pane_button(app, JobsPane, "dry_run").press()
             await wait_dialog(pilot, app, "Dry run: beta")
 
         drive(scenario)
@@ -430,9 +433,9 @@ class TestRun:
         lock = locking.acquire_lock(runner.lock_path(jid("alpha")))
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
-            await wait_for(pilot, lambda: table_rows(app, "run-table"))
-            pane_button(app, RunPane, "live").press()
+            await open_tab(pilot, "1")
+            await wait_for(pilot, lambda: table_rows(app, "jobs-table"))
+            pane_button(app, JobsPane, "live").press()
             await wait_dialog(pilot, app, "Error")
             assert "already running" in dialog_text(app)
 
@@ -446,9 +449,9 @@ class TestRun:
         write_config(home)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
+            await open_tab(pilot, "1")
             await wait_for(pilot, lambda: "No jobs yet" in str(app.query_one("#jobs-note", Static).render()))
-            pane_button(app, RunPane, "dry_run").press()
+            pane_button(app, JobsPane, "dry_run").press()
             await wait_dialog(pilot, app, "No job selected")
 
         drive(scenario)
@@ -458,9 +461,9 @@ class TestRun:
             sys.executable, "-c", "import sys; print('boom'); sys.exit(1)"])
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
-            await wait_for(pilot, lambda: table_rows(app, "run-table"))
-            pane_button(app, RunPane, "live").press()
+            await open_tab(pilot, "1")
+            await wait_for(pilot, lambda: table_rows(app, "jobs-table"))
+            pane_button(app, JobsPane, "live").press()
             await wait_dialog(pilot, app, "Run: alpha")
             await press(pilot, app, "save")
             await wait_for(pilot, lambda: "FAILED" in str(app.screen.query_one("#run-status", Static).render()))
@@ -473,7 +476,7 @@ class TestRun:
             sys.executable, "-c", "import time; print('started', flush=True); time.sleep(60)"])
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
+            await open_tab(pilot, "1")
             app.spawn(app.run_command, "Long run", ["x"])
             await wait_for(pilot, lambda: "started" in run_output(app))
             assert app.screen.query_one("#close", Button).disabled is True
@@ -489,9 +492,9 @@ class TestRun:
             sys.executable, "-c", f"import os, time; open({str(marker)!r}, 'w').write(str(os.getpid())); time.sleep(60)"])
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
-            await wait_for(pilot, lambda: table_rows(app, "run-table"))
-            pane_button(app, RunPane, "live").press()
+            await open_tab(pilot, "1")
+            await wait_for(pilot, lambda: table_rows(app, "jobs-table"))
+            pane_button(app, JobsPane, "live").press()
             await wait_dialog(pilot, app, "Run: alpha")
             await press(pilot, app, "save")
             await wait_for(pilot, lambda: marker.exists() and marker.read_text())
@@ -515,9 +518,9 @@ class TestRun:
         monkeypatch.setattr(systemd, "stop_unit", lambda job_id: stopped.append(job_id) or True)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
-            await wait_for(pilot, lambda: table_rows(app, "run-table"))
-            pane_button(app, RunPane, "live").press()
+            await open_tab(pilot, "1")
+            await wait_for(pilot, lambda: table_rows(app, "jobs-table"))
+            pane_button(app, JobsPane, "live").press()
             await wait_dialog(pilot, app, "Run: alpha")
             await press(pilot, app, "save")
             await wait_for(pilot, lambda: "following" in run_output(app))
@@ -534,9 +537,9 @@ class TestRun:
         lock = locking.acquire_lock(runner.lock_path(jid("alpha")))
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
-            await wait_for(pilot, lambda: table_rows(app, "run-table"))
-            pane_button(app, RunPane, "stop").press()
+            await open_tab(pilot, "1")
+            await wait_for(pilot, lambda: table_rows(app, "jobs-table"))
+            pane_button(app, JobsPane, "stop").press()
             await wait_dialog(pilot, app, "Stop alpha")
             await press(pilot, app, "ok")
             await wait_for(pilot, lambda: stopped)
@@ -549,9 +552,9 @@ class TestRun:
 
     def test_stopping_a_job_that_is_not_running_says_so(self, two_jobs):
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
-            await wait_for(pilot, lambda: table_rows(app, "run-table"))
-            pane_button(app, RunPane, "stop").press()
+            await open_tab(pilot, "1")
+            await wait_for(pilot, lambda: table_rows(app, "jobs-table"))
+            pane_button(app, JobsPane, "stop").press()
             await wait_dialog(pilot, app, "Not running")
 
         drive(scenario)
@@ -560,13 +563,13 @@ class TestRun:
         write_rsync_job(two_jobs, "mirror")
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
-            await wait_for(pilot, lambda: len(table_rows(app, "run-table")) == 3)
-            rows = {r[0]: r[1] for r in table_rows(app, "run-table")}
+            await open_tab(pilot, "1")
+            await wait_for(pilot, lambda: len(table_rows(app, "jobs-table")) == 3)
+            rows = {r[0]: r[1] for r in table_rows(app, "jobs-table")}
             assert rows == {"alpha": "restic", "beta": "restic", "mirror": "rsync"}
-            app.query_one("#run-table", DataTable).focus()
+            app.query_one("#jobs-table", DataTable).focus()
             await pilot.press("down", "down")
-            pane_button(app, RunPane, "dry_run").press()
+            pane_button(app, JobsPane, "dry_run").press()
             await wait_dialog(pilot, app, "Dry run: mirror")
             assert not list(app.screen.query("#f-init")) and not list(app.screen.query("#f-prune"))
             await press(pilot, app, "save")
@@ -597,7 +600,7 @@ class TestRepository:
 
     def test_lists_snapshots_newest_first(self, repo):
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "4")
             await wait_for(pilot, lambda: len(table_rows(app, "snapshots")) == 2)
             rows = table_rows(app, "snapshots")
             assert [r[0] for r in rows] == ["bbbb2222", "aaaa1111"]
@@ -608,7 +611,7 @@ class TestRepository:
 
     def test_filter_by_job(self, repo):
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "4")
             await wait_for(pilot, lambda: table_rows(app, "snapshots"))
             pane_button(app, RepositoryPane, "job_filter").press()
             await wait_dialog(pilot, app, "Show snapshots of...")
@@ -627,101 +630,72 @@ class TestRepository:
         monkeypatch.setattr(ops, "snapshot_list", broken)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "4")
             await wait_for(pilot, lambda: "Cannot read the repository" in str(app.query_one("#repo-note", Static).render()))
             assert "does not exist" in str(app.query_one("#repo-note", Static).render())
 
         drive(scenario)
 
-    def test_list_files_runs_ls_for_the_selected_snapshot(self, repo, child):
-        async def scenario(app, pilot):
-            await open_tab(pilot, "5")
-            await wait_for(pilot, lambda: table_rows(app, "snapshots"))
-            pane_button(app, RepositoryPane, "ls").press()
-            await wait_dialog(pilot, app, "List files in bbbb2222")
-            fill(app, path="/srv/docs")
-            await press(pilot, app, "save")
-            await wait_for(pilot, lambda: "ARGS" in run_output(app))
+    def test_find_requires_a_query_and_lists_the_snapshots_with_a_match(self, repo, monkeypatch):
+        calls = []
 
-        drive(scenario)
-        assert child == [["ls", "bbbb2222", "/srv/docs"]]
+        def found(cfg, query, repo=None):
+            calls.append((query, repo))
+            return [{"snapshot": "b" * 64, "paths": ["/srv/report.txt"]}]
 
-    def test_list_files_without_a_path(self, repo, child):
-        async def scenario(app, pilot):
-            await open_tab(pilot, "5")
-            await wait_for(pilot, lambda: table_rows(app, "snapshots"))
-            pane_button(app, RepositoryPane, "ls").press()
-            await wait_dialog(pilot, app, "List files in bbbb2222")
-            await press(pilot, app, "save")
-            await wait_for(pilot, lambda: "ARGS" in run_output(app))
-
-        drive(scenario)
-        assert child == [["ls", "bbbb2222"]]
-
-    def test_restore_runs_the_cli_with_target_and_path(self, repo, child, tmp_path):
-        target = tmp_path / "out"
+        monkeypatch.setattr(ops, "find_by_snapshot", found)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
-            await wait_for(pilot, lambda: table_rows(app, "snapshots"))
-            pane_button(app, RepositoryPane, "restore").press()
-            await wait_dialog(pilot, app, "Restore bbbb2222")
-            fill(app, target=str(target), path="/srv/a.txt")
-            await press(pilot, app, "save")
-            await wait_for(pilot, lambda: "ARGS" in run_output(app))
-
-        drive(scenario)
-        assert child == [["restore", "bbbb2222", str(target), "--path", "/srv/a.txt"]]
-
-    def test_restore_needs_a_target(self, repo, child):
-        async def scenario(app, pilot):
-            await open_tab(pilot, "5")
-            await wait_for(pilot, lambda: table_rows(app, "snapshots"))
-            pane_button(app, RepositoryPane, "restore").press()
-            await wait_dialog(pilot, app, "Restore bbbb2222")
-            fill(app, target="")
-            await press(pilot, app, "save")
-            await wait_for(pilot, lambda: "enter a directory" in str(app.screen.query_one("#error", Static).render()))
-
-        drive(scenario)
-        assert child == []
-
-    def test_restoring_into_a_non_empty_directory_asks_first(self, repo, child, tmp_path):
-        (tmp_path / "busy").mkdir()
-        (tmp_path / "busy" / "x").write_text("1")
-
-        async def scenario(app, pilot):
-            await open_tab(pilot, "5")
-            await wait_for(pilot, lambda: table_rows(app, "snapshots"))
-            pane_button(app, RepositoryPane, "restore").press()
-            await wait_dialog(pilot, app, "Restore bbbb2222")
-            fill(app, target=str(tmp_path / "busy"))
-            await press(pilot, app, "save")
-            await wait_dialog(pilot, app, "Directory is not empty")
-            await press(pilot, app, "cancel")
-            await pilot.pause(0.2)
-
-        drive(scenario)
-        assert child == []
-
-    def test_find_requires_a_query_and_passes_it_on(self, repo, child):
-        async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "4")
             pane_button(app, RepositoryPane, "find").press()
             await wait_dialog(pilot, app, "Find a file in all snapshots")
             await press(pilot, app, "save")
             await wait_for(pilot, lambda: "enter something" in str(app.screen.query_one("#error", Static).render()))
             fill(app, query="report")
             await press(pilot, app, "save")
-            await wait_for(pilot, lambda: "ARGS" in run_output(app))
+            await wait_dialog(pilot, app, "'report' found in 1 snapshot(s)")
 
         drive(scenario)
-        assert child == [["find", "report"]]
+        assert calls == [("report", None)]
+
+    def test_find_without_a_match_says_so(self, repo, monkeypatch):
+        monkeypatch.setattr(ops, "find_by_snapshot", lambda cfg, query, repo=None: [])
+
+        async def scenario(app, pilot):
+            await open_tab(pilot, "4")
+            pane_button(app, RepositoryPane, "find").press()
+            await wait_dialog(pilot, app, "Find a file in all snapshots")
+            fill(app, query="nothing")
+            await press(pilot, app, "save")
+            await wait_dialog(pilot, app, "Find a file")
+            assert "No file matching" in dialog_text(app)
+
+        drive(scenario)
+
+    def test_choosing_a_found_snapshot_opens_it_with_the_search_done(self, repo, monkeypatch):
+        from app.admin.browser import SnapshotBrowser
+        monkeypatch.setattr(ops, "find_by_snapshot", lambda cfg, query, repo=None: [
+            {"snapshot": "bbbb2222" + "b" * 56, "paths": ["/srv/report.txt"]}])
+        monkeypatch.setattr(ops, "browse_dir", lambda cfg, snap, path="/", repo=None: [])
+        monkeypatch.setattr(ops, "search_snapshot", lambda cfg, snap, query, repo=None: [])
+
+        async def scenario(app, pilot):
+            await open_tab(pilot, "4")
+            pane_button(app, RepositoryPane, "find").press()
+            await wait_dialog(pilot, app, "Find a file in all snapshots")
+            fill(app, query="report")
+            await press(pilot, app, "save")
+            await wait_dialog(pilot, app, "'report' found in 1 snapshot(s)")
+            await pilot.press("down", "enter")
+            await wait_for(pilot, lambda: isinstance(app.screen, SnapshotBrowser), "the snapshot browser")
+            assert app.screen.snapshot == "bbbb2222" and app.screen.initial_search == "report"
+
+        drive(scenario)
 
     @pytest.mark.parametrize("choice,flags", [("choice-0", []), ("choice-1", ["--subset", "5%"]), ("choice-2", ["--deep"])])
     def test_check_variants(self, repo, child, choice, flags):
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "4")
             pane_button(app, RepositoryPane, "check").press()
             await wait_dialog(pilot, app, "Check the repository")
             await press(pilot, app, choice)
@@ -732,7 +706,7 @@ class TestRepository:
 
     def test_cancelling_the_check_runs_nothing(self, repo, child):
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "4")
             pane_button(app, RepositoryPane, "check").press()
             await wait_dialog(pilot, app, "Check the repository")
             await press(pilot, app, "choice-3")
@@ -743,7 +717,7 @@ class TestRepository:
 
     def test_init_asks_then_runs_init_repo(self, repo, child):
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "4")
             pane_button(app, RepositoryPane, "init").press()
             await wait_dialog(pilot, app, "Create the repository")
             await press(pilot, app, "ok")
@@ -752,13 +726,36 @@ class TestRepository:
         drive(scenario)
         assert child == [["init-repo"]]
 
+    def test_check_and_init_work_on_the_repository_that_was_picked(self, repo, child, two_jobs):
+        write_job(two_jobs, "gamma", JOB.format(name="gamma") + 'repo_path: "/other"\n')
+
+        async def scenario(app, pilot):
+            await open_tab(pilot, "4")
+            await wait_for(pilot, lambda: table_rows(app, "snapshots"))
+            pane_button(app, RepositoryPane, "pick_repo").press()
+            await wait_dialog(pilot, app, "Repository to work on")
+            await pilot.press("down", "enter")
+            await wait_for(pilot, lambda: "/other" in str(app.query_one("#repo-note", Static).render()))
+            pane_button(app, RepositoryPane, "check").press()
+            await wait_dialog(pilot, app, "Check the repository")
+            await press(pilot, app, "choice-0")
+            await wait_for(pilot, lambda: "ARGS" in run_output(app))
+            await press(pilot, app, "close")
+            pane_button(app, RepositoryPane, "init").press()
+            await wait_dialog(pilot, app, "Create the repository")
+            await press(pilot, app, "ok")
+            await wait_for(pilot, lambda: len(child) == 2 and "ARGS" in run_output(app))
+
+        drive(scenario)
+        assert child == [["check", "--repo", "/other"], ["init-repo", "--repo", "/other"]]
+
     def test_nothing_selected_explains(self, two_jobs, monkeypatch):
         monkeypatch.setattr(ops, "snapshot_list", lambda cfg, job_name=None, repo=None: [])
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "4")
             await wait_for(pilot, lambda: "No snapshots" in str(app.query_one("#repo-note", Static).render()))
-            pane_button(app, RepositoryPane, "restore").press()
+            pane_button(app, RepositoryPane, "browse").press()
             await wait_dialog(pilot, app, "No snapshot selected")
 
         drive(scenario)
@@ -786,7 +783,7 @@ class TestFiles:
 
     def test_lists_config_env_excludes_and_jobs_with_their_state(self, two_jobs):
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: len(table_rows(app, "files-table")) == 5)
             rows = {r[0]: r[1] for r in table_rows(app, "files-table")}
             assert rows == {"config.yaml": "OK", ".env": "missing", "common_exclude.yaml": "missing",
@@ -799,7 +796,7 @@ class TestFiles:
         settings.ENV_PATH.chmod(0o644)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: len(table_rows(app, "files-table")) == 5)
             assert {r[0]: r[1] for r in table_rows(app, "files-table")}[".env"] == "WARNING"
 
@@ -810,7 +807,7 @@ class TestFiles:
         editor.script = ["restic:\n  retention:\n    nope: 1\n"]
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one(FilesPane).query_one("#edit", Button).press()
             await wait_dialog(pilot, app, "config.yaml is not valid")
@@ -825,7 +822,7 @@ class TestFiles:
         editor.script = ["restic:\n  retention:\n    nope: 1\n", "restic:\n  repo_path: /new\n"]
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one(FilesPane).query_one("#edit", Button).press()
             await wait_dialog(pilot, app, "config.yaml is not valid")
@@ -840,7 +837,7 @@ class TestFiles:
         editor.script = ["restic:\n  repo_path: /repo\n  verify_after_backup: false\n"]
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one(FilesPane).query_one("#edit", Button).press()
             await wait_for(pilot, lambda: editor.launches)
@@ -853,7 +850,7 @@ class TestFiles:
         editor.script = ["RESTIC_PASSWORD=x\n"]
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one("#files-table", DataTable).focus()
             await pilot.press("down")
@@ -868,7 +865,7 @@ class TestFiles:
         editor.error = EditorError("no editor found; set the EDITOR environment variable")
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one(FilesPane).query_one("#edit", Button).press()
             await wait_dialog(pilot, app, "Error")
@@ -878,7 +875,7 @@ class TestFiles:
 
     def test_validate_all_reports_every_file(self, two_jobs):
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one(FilesPane).query_one("#validate", Button).press()
             await wait_dialog(pilot, app, "Validation")
@@ -891,7 +888,7 @@ class TestFiles:
 class TestDiagnostics:
     def test_tick_asks_first_then_runs_it(self, two_jobs, child):
         async def scenario(app, pilot):
-            await open_tab(pilot, "8")
+            await open_tab(pilot, "7")
             pane_button(app, DiagnosticsPane, "tick").press()
             await wait_dialog(pilot, app, "Run the tick now")
             await press(pilot, app, "cancel")
@@ -907,7 +904,7 @@ class TestDiagnostics:
 
     def test_testmail_runs_the_cli_command(self, two_jobs, child):
         async def scenario(app, pilot):
-            await open_tab(pilot, "8")
+            await open_tab(pilot, "7")
             pane_button(app, DiagnosticsPane, "testmail").press()
             await wait_for(pilot, lambda: "ARGS" in run_output(app))
 
@@ -917,7 +914,7 @@ class TestDiagnostics:
     @pytest.mark.parametrize("choice,flags", [("choice-0", []), ("choice-1", ["--print"])])
     def test_storage_can_send_or_only_print(self, two_jobs, child, choice, flags):
         async def scenario(app, pilot):
-            await open_tab(pilot, "8")
+            await open_tab(pilot, "7")
             pane_button(app, DiagnosticsPane, "storage").press()
             await wait_dialog(pilot, app, "Measure storage")
             await press(pilot, app, choice)
@@ -928,7 +925,7 @@ class TestDiagnostics:
 
     def test_dashboard_link_in_standalone_mode_explains_how_to_enable_it(self, two_jobs):
         async def scenario(app, pilot):
-            await open_tab(pilot, "8")
+            await open_tab(pilot, "7")
             pane_button(app, DiagnosticsPane, "dashboard").press()
             await wait_dialog(pilot, app, "Dashboard link")
             assert "standalone" in dialog_text(app) and "JABS_DASHBOARD_URL" in dialog_text(app)
@@ -945,7 +942,7 @@ class TestDiagnostics:
         monkeypatch.setattr(dashboard.Client, "send_heartbeat", lambda self: calls.append(1) or accepted)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "8")
+            await open_tab(pilot, "7")
             pane_button(app, DiagnosticsPane, "dashboard").press()
             await wait_dialog(pilot, app, "Dashboard link")
             assert expect in dialog_text(app) and "https://dash:5002" in dialog_text(app)
@@ -958,7 +955,7 @@ class TestDiagnostics:
         lock = locking.acquire_lock(runner.lock_path(jid("beta")))
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "8")
+            await open_tab(pilot, "7")
             pane_button(app, DiagnosticsPane, "state").press()
             await wait_dialog(pilot, app, "Schedule state")
             text = dialog_text(app)
@@ -971,7 +968,7 @@ class TestDiagnostics:
 
     def test_paths_lists_the_writable_directories(self, two_jobs):
         async def scenario(app, pilot):
-            await open_tab(pilot, "8")
+            await open_tab(pilot, "7")
             pane_button(app, DiagnosticsPane, "paths").press()
             await wait_dialog(pilot, app, "Directories jobs may write")
             assert str(settings.DATA_DIR) in dialog_text(app)
@@ -983,7 +980,7 @@ class TestDiagnostics:
         assert settings.STATE_PATH.exists()
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "8")
+            await open_tab(pilot, "7")
             pane_button(app, DiagnosticsPane, "reset").press()
             await wait_dialog(pilot, app, "Reset schedule state")
             assert app.screen.query_one("#ok", Button).disabled is True
@@ -999,7 +996,7 @@ class TestDiagnostics:
         state.record_run(jid("alpha"), {"success": True, "finished_at": 1})
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "8")
+            await open_tab(pilot, "7")
             pane_button(app, DiagnosticsPane, "reset").press()
             await wait_dialog(pilot, app, "Reset schedule state")
             await press(pilot, app, "cancel")
@@ -1032,7 +1029,7 @@ class TestService:
 
     def test_lists_the_service_and_the_timer(self, home, units):
         async def scenario(app, pilot):
-            await open_tab(pilot, "7")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: len(table_rows(app, "units")) == 3)
             assert [r[0] for r in table_rows(app, "units")] == [
                 "jabs-agent-tick.service", "jabs-agent-tick.timer", "jabs-agent-job-*.service"]
@@ -1042,25 +1039,25 @@ class TestService:
 
     def test_start_runs_a_tick_now_without_asking(self, home, units):
         async def scenario(app, pilot):
-            await open_tab(pilot, "7")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: table_rows(app, "units"))
-            pane_button(app, ServicePane, "start").press()
+            pane_action(app, ServicePane, "start")
             await wait_for(pilot, lambda: units == [("start", "jabs-agent-tick.service")])
 
         drive(scenario)
 
     def test_disabling_the_timer_asks_first(self, home, units):
         async def scenario(app, pilot):
-            await open_tab(pilot, "7")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: table_rows(app, "units"))
             app.query_one("#units", DataTable).focus()
             await pilot.press("down")
-            pane_button(app, ServicePane, "disable").press()
+            pane_action(app, ServicePane, "disable")
             await wait_dialog(pilot, app, "Disable jabs-agent-tick.timer")
             await press(pilot, app, "cancel")
             await pilot.pause(0.2)
             assert units == []
-            pane_button(app, ServicePane, "disable").press()
+            pane_action(app, ServicePane, "disable")
             await wait_dialog(pilot, app, "Disable jabs-agent-tick.timer")
             await press(pilot, app, "ok")
             await wait_for(pilot, lambda: units == [("disable", "jabs-agent-tick.timer")])
@@ -1069,9 +1066,9 @@ class TestService:
 
     def test_install_asks_then_runs_the_install_script(self, home, units):
         async def scenario(app, pilot):
-            await open_tab(pilot, "7")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: table_rows(app, "units"))
-            pane_button(app, ServicePane, "install").press()
+            pane_action(app, ServicePane, "install")
             await wait_dialog(pilot, app, "Install the units")
             await press(pilot, app, "ok")
             await wait_dialog(pilot, app, "Install the units")
@@ -1084,7 +1081,7 @@ class TestService:
         monkeypatch.setattr(service, "available", lambda: False)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "7")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: "systemd is not available" in str(app.query_one("#service-note", Static).render()))
 
         drive(scenario)
@@ -1093,7 +1090,7 @@ class TestService:
         monkeypatch.setattr(service, "installed", lambda: False)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "7")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: "Press i to install" in str(app.query_one("#service-note", Static).render()))
             assert table_rows(app, "units") == []
 
@@ -1115,9 +1112,9 @@ class TestUpdate:
         monkeypatch.setattr(update, "check", lambda: dict(self.INFO))
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "7")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: table_rows(app, "units"))
-            pane_button(app, ServicePane, "update").press()
+            pane_action(app, ServicePane, "update")
             await wait_dialog(pilot, app, "Update")
             assert "v0.2.0" in dialog_text(app)
             await press(pilot, app, "ok")
@@ -1134,9 +1131,9 @@ class TestUpdate:
         monkeypatch.setattr(update, "check", lambda: {**self.INFO, "latest": "v0.1.0", "available": False})
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "7")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: table_rows(app, "units"))
-            pane_button(app, ServicePane, "update").press()
+            pane_action(app, ServicePane, "update")
             await wait_dialog(pilot, app, "Update")
             assert "Up to date" in dialog_text(app)
 
@@ -1147,9 +1144,9 @@ class TestUpdate:
         monkeypatch.setattr(update, "check", lambda: dict(self.INFO))
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "7")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: table_rows(app, "units"))
-            pane_button(app, ServicePane, "update").press()
+            pane_action(app, ServicePane, "update")
             await wait_dialog(pilot, app, "Update")
             await press(pilot, app, "cancel")
             await pilot.pause(0.2)
@@ -1164,9 +1161,9 @@ class TestUpdate:
         monkeypatch.setattr(update, "check", broken)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "7")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: table_rows(app, "units"))
-            pane_button(app, ServicePane, "update").press()
+            pane_action(app, ServicePane, "update")
             await wait_dialog(pilot, app, "Error")
             assert "offline" in dialog_text(app)
 
@@ -1177,7 +1174,7 @@ class TestUpdate:
         monkeypatch.setattr(update, "known_latest", lambda: "v0.2.0")
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "7")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: "newer release is available: v0.2.0" in str(
                 app.query_one("#service-note", Static).render()))
 
@@ -1196,7 +1193,7 @@ class TestDocs:
 
     def test_lists_markdown_files_and_shows_the_readme(self, tree):
         async def scenario(app, pilot):
-            await open_tab(pilot, "9")
+            await open_tab(pilot, "8")
             pane = app.query_one(DocsPane)
             await wait_for(pilot, lambda: pane._current is not None)
             options = app.query_one("#docs-files", OptionList)
@@ -1208,7 +1205,7 @@ class TestDocs:
 
     def test_links_open_documents_and_outside_paths_do_not(self, tree):
         async def scenario(app, pilot):
-            await open_tab(pilot, "9")
+            await open_tab(pilot, "8")
             pane = app.query_one(DocsPane)
             await wait_for(pilot, lambda: pane._current is not None)
             await pane._follow("https://example.com")
@@ -1251,7 +1248,7 @@ class TestRealRestic:
 
     def test_dry_run_saves_nothing_and_a_live_run_saves_a_snapshot(self, real, tmp_path):
         async def run_job(app, pilot, dry):
-            pane_button(app, RunPane, "dry_run" if dry else "live").press()
+            pane_button(app, JobsPane, "dry_run" if dry else "live").press()
             await wait_dialog(pilot, app, "Dry run: docs" if dry else "Run: docs")
             if dry:
                 assert app.screen.query_one("#f-dry_run").value is True
@@ -1264,12 +1261,12 @@ class TestRealRestic:
             return status, output
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
-            await wait_for(pilot, lambda: table_rows(app, "run-table"))
+            await open_tab(pilot, "1")
+            await wait_for(pilot, lambda: table_rows(app, "jobs-table"))
             status, output = await run_job(app, pilot, dry=True)
             assert "exit status 0 (success)" in status and "Starting backup: docs" in output, output
             assert self.snapshots(real, tmp_path) == []
-            assert table_rows(app, "run-table")[0][3].startswith("ok ")
+            assert table_rows(app, "jobs-table")[0][4].startswith("ok ")
             status, output = await run_job(app, pilot, dry=False)
             assert "exit status 0 (success)" in status and "Backup complete" in output
             assert len(self.snapshots(real, tmp_path)) == 1
@@ -1440,7 +1437,7 @@ class TestStatus:
         write_rsync_job(two_jobs, "mirror")
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "2")
             await wait_for(pilot, lambda: table_rows(app, "status-table"))
             rows = {r[0]: r[1] for r in table_rows(app, "status-table")}
             assert rows["Version"] == settings.VERSION and rows["Jobs"] == "3 (2 restic, 1 rsync)"
@@ -1453,7 +1450,7 @@ class TestVerify:
         write_rsync_job(two_jobs, "mirror")
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "6")
+            await open_tab(pilot, "5")
             await wait_for(pilot, lambda: table_rows(app, "verify-table"))
             assert len(table_rows(app, "verify-table")) == 1
             pane_button(app, VerifyPane, "quick").press()
@@ -1464,7 +1461,7 @@ class TestVerify:
 
     def test_remotes_runs_the_remotes_command(self, two_jobs, child):
         async def scenario(app, pilot):
-            await open_tab(pilot, "6")
+            await open_tab(pilot, "5")
             pane_button(app, VerifyPane, "remotes").press()
             await wait_for(pilot, lambda: "ARGS" in run_output(app))
 
@@ -1478,7 +1475,7 @@ class TestPermissions:
         settings.ENV_PATH.chmod(0o644)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "3")
             pane_button(app, FilesPane, "permissions").press()
             await wait_dialog(pilot, app, "Permissions")
             assert ".env" in dialog_text(app)

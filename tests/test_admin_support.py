@@ -1,4 +1,3 @@
-import argparse
 import json
 import logging
 import os
@@ -16,39 +15,7 @@ from app.admin.panes import PANES
 from .conftest import make_cfg, write_config, write_job, write_rsync_job, jid
 
 
-def leaf_commands(parser, prefix=""):
-    """'agent add' style paths of every runnable subcommand in the argparse tree."""
-    leaves = []
-    for action in parser._actions:  # pylint: disable=protected-access
-        if isinstance(action, argparse._SubParsersAction):  # pylint: disable=protected-access
-            for name, sub in action.choices.items():
-                path = f"{prefix} {name}".strip()
-                below = leaf_commands(sub, path)
-                leaves += below or [path]
-    return leaves
-
-
-class TestParity:
-    """The console must be able to do everything the command line can (README: 'Commands')."""
-
-    def test_every_subcommand_has_a_console_action(self):
-        missing = [c for c in leaf_commands(cli.build_parser()) if c not in admin.COVERAGE and c not in admin.NOT_COVERED]
-        assert not missing, f"add these to admin.COVERAGE (and a tab action): {missing}"
-
-    def test_no_stale_entries(self):
-        leaves = set(leaf_commands(cli.build_parser()))
-        stale = [c for c in list(admin.COVERAGE) + list(admin.NOT_COVERED) if c not in leaves]
-        assert not stale, f"not subcommands any more: {stale}"
-
-    def test_every_action_id_points_at_a_real_method_on_a_tab(self):
-        registered = {}
-        for pane in PANES:
-            for action_id, method in pane.ACTIONS.items():
-                assert callable(getattr(pane, method, None)), f"{pane.__name__}.{method} does not exist"
-                registered[action_id] = pane
-        for command, action_id in admin.COVERAGE.items():
-            assert action_id in registered, f"'{command}' maps to unknown action '{action_id}'"
-
+class TestTabs:
     def test_tab_ids_and_numbers_are_unique(self):
         assert len({p.TAB_ID for p in PANES}) == len(PANES)
         assert [p.TAB_TITLE.split()[0] for p in PANES] == [str(i) for i in range(1, len(PANES) + 1)]

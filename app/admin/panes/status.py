@@ -13,8 +13,7 @@ from ..app import Pane
 
 class StatusPane(Pane):
     TAB_ID = "status"
-    TAB_TITLE = "3 Status"
-    ACTIONS = {"status.version": "do_version", "status.show": "reload"}
+    TAB_TITLE = "2 Status"
 
     def compose(self) -> ComposeResult:
         yield Static("The state of this install. It refreshes every few seconds.", markup=False, classes="note")

@@ -1,4 +1,5 @@
-"""Jobs tab: the job files (restic and rsync): list, edit, create from a template, add missing ids, delete."""
+"""Jobs tab: the job files (restic and rsync) and their runs: list, edit, create from a template, add missing ids,
+delete, and start (live or dry run), follow and stop a job."""
 
 import asyncio
 from pathlib import Path
@@ -16,14 +17,27 @@ from .. import editing
 from ..app import Pane
 from ..logs import audit
 
+LIVE_NOTE = {
+    "restic": "Backs up the job's paths now, exactly like a scheduled run: reports to the dashboard, emails on "
+              "failure and pings Uptime Kuma if configured.",
+    "rsync": "Syncs every pair of the job now, exactly like a scheduled run. Files are copied and, with `delete` on, "
+             "files missing from a source are removed from its destination.",
+}
+DRY_NOTE = {
+    "restic": "restic --dry-run: nothing is saved, so no snapshot is created. The run is still reported to the "
+              "dashboard, marked [DRY RUN].",
+    "rsync": "rsync --dry-run: works out what would change and changes nothing. The run is still reported to the "
+             "dashboard, marked [DRY RUN].",
+}
+
+
 class JobsPane(Pane):
     TAB_ID = "jobs"
     TAB_TITLE = "1 Jobs"
-    ACTIONS = {"jobs.list": "reload", "jobs.edit": "do_edit", "jobs.new": "do_new", "jobs.delete": "do_delete",
-               "jobs.adopt": "do_adopt"}
     BINDINGS = [
         Binding("e", "edit", "Edit"),
         Binding("n", "new", "New job"), Binding("x", "delete", "Delete job"), Binding("i", "adopt", "Add missing ids"),
+        Binding("d", "dry_run", "Dry run"), Binding("b", "live", "Run now"), Binding("t", "stop", "Stop"),
     ]
 
     def __init__(self) -> None:
@@ -38,10 +52,14 @@ class JobsPane(Pane):
             yield Button("New job", id="new")
             yield Button("Delete job", id="delete", variant="error")
             yield Button("Add missing ids", id="adopt")
+        with Horizontal(classes="buttons"):
+            yield Button("Dry run", id="dry_run")
+            yield Button("Run now", id="live", variant="success")
+            yield Button("Stop", id="stop", variant="warning")
 
     def on_mount(self) -> None:
         self.query_one(DataTable).add_columns("Job", "Type", "Schedule", "Next run", "Last run", "Now")
-        self.set_interval(10, self._auto_refresh)
+        self.set_interval(5, self._auto_refresh)
 
     def _auto_refresh(self) -> None:
         if self.admin.active_pane() is self:
@@ -83,7 +101,9 @@ class JobsPane(Pane):
         if errors:
             note.update(f"{len(errors)} job file(s) have problems and are not listed; see the Files tab.\n" + errors[0].splitlines()[0])
         elif rows:
-            note.update(f"{len(rows)} job(s). Edit (e) opens a job file in your editor; run them on the Run tab.")
+            note.update(f"{len(rows)} job(s). Edit (e) opens a job file in your editor. Each run starts in its own "
+                        "systemd unit, like the timer's; its log is on the Service tab. Dry run (d) changes nothing; "
+                        "Run now (b) is real.")
         else:
             note.update(f"No jobs yet. Press n to create one from a template in {settings.JOBS_DIR}.")
 
@@ -155,7 +175,72 @@ class JobsPane(Pane):
         await self.reload()
         self.notify(f"Deleted {Path(job.path).name}")
 
+    # ---------------------------------------------------------------- run actions
+
+    def _job(self) -> Optional[config.Job]:
+        name = self.selected()
+        return self._jobs.get(name) if name else None
+
+    async def do_run(self, dry_run: bool = True) -> None:
+        job = self._job()
+        if job is None:
+            await self.admin.show("No job selected", "Select a job in the table first.")
+            return
+        lock = await asyncio.to_thread(ops.job_lock_info, job.job_id)
+        if lock is not None:
+            await self.admin.error(f"'{job.name}' is already running (pid {lock.get('pid', '?')}). Wait for it to "
+                                   "finish or stop it (t).")
+            return
+        fields = [{"key": "dry_run", "label": "Dry run (change nothing)", "kind": "bool", "value": dry_run,
+                   "help": DRY_NOTE[job.type] if dry_run else LIVE_NOTE[job.type]}]
+        if job.type == "restic":
+            fields += [
+                {"key": "init", "label": "Create the repository first if it does not exist (--init)", "kind": "bool",
+                 "value": False},
+                {"key": "prune", "label": "Forget and prune old snapshots afterwards (--prune)", "kind": "bool",
+                 "value": False},
+            ]
+        values = await self.admin.form(f"{'Dry run' if dry_run else 'Run'}: {job.name}", fields, lambda v: v, "Run")
+        if values is None:
+            return
+        live = not values["dry_run"]
+        mode = "live run" if live else "dry run"
+        init, prune = bool(values.get("init")), bool(values.get("prune"))
+        audit("job run started", job=job.name, mode=mode, init=init, prune=prune)
+        code = await self.admin.run_job(f"{'Run' if live else 'Dry run'}: {job.name}", job, values["dry_run"], init,
+                                        prune, (LIVE_NOTE if live else DRY_NOTE)[job.type])
+        audit("job run finished", job=job.name, mode=mode, exit=code)
+        await self.reload()
+
+    async def do_stop(self) -> None:
+        job = self._job()
+        if job is None:
+            await self.admin.show("No job selected", "Select a job in the table first.")
+            return
+        if await asyncio.to_thread(ops.job_lock_info, job.job_id) is None:
+            await self.admin.show("Not running", f"'{job.name}' is not running.")
+            return
+        ok, _ = await self.admin.confirm(
+            f"Stop {job.name}", "Ends the running job gracefully. rsync keeps its partial file and resumes at its next "
+            "run, the dashboard shows the run as stopped (not an error) and the job carries on at its next slot.",
+            confirm="Stop")
+        if not ok:
+            return
+        stopped = await asyncio.to_thread(ops.stop_job, job)
+        audit("job stop requested", job=job.name, stopped=stopped)
+        self.notify(f"Asked '{job.name}' to stop" if stopped else f"'{job.name}' had already finished")
+        await self.reload()
+
     # ---------------------------------------------------------------- bindings and buttons
+
+    def action_dry_run(self) -> None:
+        self.admin.spawn(self.do_run, True)
+
+    def action_live(self) -> None:
+        self.admin.spawn(self.do_run, False)
+
+    def action_stop(self) -> None:
+        self.admin.spawn(self.do_stop)
 
     def action_edit(self) -> None:
         self.admin.spawn(self.do_edit)
