@@ -89,6 +89,14 @@ class TestResticJobs:
         assert (job.retention.keep_daily, job.retention.keep_weekly) == (3, 4)
         assert (job.restic_options.limit_upload, job.restic_options.compression) == (100, "auto")
 
+    def test_prune_after_backup_defaults_to_true_and_a_job_can_override_it(self, home):
+        assert self.load(home, "paths: [/d]\n", "restic:\n  repo_path: /r\n").prune_after_backup is True
+        assert self.load(home, "paths: [/d]\nprune_after_backup: false\n").prune_after_backup is False
+        assert self.load(home, "paths: [/d]\n", "restic:\n  repo_path: /r\n  prune_after_backup: false\n"
+                         ).prune_after_backup is False
+        assert self.load(home, "paths: [/d]\nprune_after_backup: true\n",
+                         "restic:\n  repo_path: /r\n  prune_after_backup: false\n").prune_after_backup is True
+
     def test_blank_override_keeps_the_global_value(self, home):
         job = self.load(home, "paths: [/d]\nretention:\n  keep_daily:\n",
                         "restic:\n  repo_path: /r\n  retention: {keep_daily: 7}\n")

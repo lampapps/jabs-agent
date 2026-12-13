@@ -27,7 +27,7 @@ sudo jabs-agent init-repo documents   # creates the repository if it does not ex
 | --- | --- |
 | `paths` | One or more paths backed up into a single snapshot |
 | `tags` | Snapshot tags identifying this job; default is the `job_id`. Set only to keep the tag of older snapshots, and never change them afterwards |
-| `prune_after_backup` | Run `forget --prune` for this job's tags after the backup |
+| `prune_after_backup` | Run `forget --prune` for this job's tags after the backup; default from the global `restic:` setting (true) |
 | `verify_after_backup` | Run a cheap `restic check` after the backup (metadata only) |
 | `repo_path` | Repository for this job |
 | `retention` | `keep_last`, `keep_hourly`, `keep_daily`, `keep_weekly`, `keep_monthly`, `keep_yearly`, `keep_within`, `group_by`, `extra_forget_args`; only the keys set replace the global policy |

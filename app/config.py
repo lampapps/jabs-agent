@@ -200,6 +200,7 @@ def _check_repo_path(value: str) -> str:
 class ResticDefaults(_Model):
     repo_path: str = ""
     verify_after_backup: bool = True
+    prune_after_backup: bool = True
     retention: Retention = Field(default_factory=Retention)
     options: ResticOptions = Field(default_factory=ResticOptions)
 
@@ -371,7 +372,7 @@ class ResticJob(_JobBase):
     type: Literal["restic"]
     paths: list[str] = Field(min_length=1)
     tags: list[str] = Field(default_factory=list)
-    prune_after_backup: bool = False
+    prune_after_backup: Optional[bool] = None
     verify_after_backup: Optional[bool] = None
     repo_path: Optional[str] = None
 
@@ -597,9 +598,10 @@ def load_job(path: PathLike, cfg: Config) -> Job:
         if not repo_path:
             raise ConfigError(f"{path}: no repo_path (set it under `restic:` in config.yaml or in the job)")
         verify = cfg.restic.verify_after_backup if raw.verify_after_backup is None else raw.verify_after_backup
+        prune = cfg.restic.prune_after_backup if raw.prune_after_backup is None else raw.prune_after_backup
         return Job(
             type="restic", repo_path=repo_path, paths=raw.paths, tags=raw.tags or [raw.job_id],
-            prune_after_backup=raw.prune_after_backup, verify_after_backup=verify,
+            prune_after_backup=prune, verify_after_backup=verify,
             retention=Retention.model_validate({**cfg.restic.retention.model_dump(), **_set_keys(raw.retention)}),
             restic_options=ResticOptions.model_validate(
                 {**cfg.restic.options.model_dump(), **_set_keys(raw.restic_options)}), **common)

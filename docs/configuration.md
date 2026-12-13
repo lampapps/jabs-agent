@@ -34,7 +34,7 @@ Everything is configured in files under the install directory (`/opt/jabs-agent`
 | `hostname` | Name reported to the dashboard (blank = system hostname) |
 | `use_common_exclude` | Apply `common_exclude.yaml` to every job |
 | `allow_insecure_dashboard` | Allow a non-https, non-loopback dashboard URL |
-| `restic:` | `repo_path`, `verify_after_backup`, `retention`, `options` (defaults for restic jobs) |
+| `restic:` | `repo_path`, `verify_after_backup`, `prune_after_backup`, `retention`, `options` (defaults for restic jobs) |
 | `rsync:` | `verify_after_sync`, `options` (defaults for rsync jobs) |
 | `remotes:` | rsync daemons a pair can use ([rsync jobs](rsync-jobs.md#remotes)) |
 | `email:` | SMTP server, recipients, which events send mail |

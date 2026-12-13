@@ -44,8 +44,9 @@ schedules:
   #   enabled: false
 
 # Run `restic forget --prune` for this job's tags after each backup, using the
-# retention policy below (or the global one).
-prune_after_backup: true
+# retention policy below (or the global one). Defaults to the global restic:
+# setting (true); uncomment to override.
+# prune_after_backup: true
 
 # Run the job as this user instead of root: restic and the hooks drop to the
 # account and see only what it can read, so the backup holds only that user's

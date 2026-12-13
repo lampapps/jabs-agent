@@ -44,9 +44,12 @@ restic:
   # sample, run it by hand: jabs-agent check --deep [--subset 5%]
   verify_after_backup: true
 
-  # Retention: restic's native `forget` keep-* policy. It is applied with
-  # `forget --prune` after a backup when the job sets prune_after_backup: true
-  # or `run JOB --prune` is passed. It is scoped to the job's own tag(s), so one
+  # `forget --prune` runs after every backup (using the retention below) unless
+  # disabled here or in the job with prune_after_backup: false. `run JOB --prune`
+  # prunes on demand either way.
+  prune_after_backup: true
+
+  # Retention: restic's native `forget` keep-* policy. It is scoped to the job's own tag(s), so one
   # job's retention never prunes another job's snapshots in the shared repo.
   retention:
     keep_last: 0          # always keep at least this many snapshots, regardless of age
