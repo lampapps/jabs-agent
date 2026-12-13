@@ -31,5 +31,5 @@ def rows(cfg: Optional[config.Config], load_error: Optional[str] = None) -> list
     else:
         items.append(("Timer", "systemd is not available on this host"))
     problems = perms.check_all(cfg)
-    items.append(("Permissions", "OK" if not problems else f"{len(problems)} problem(s); see the Files tab"))
+    items.append(("Permissions", "OK" if not problems else f"{len(problems)} problem(s); see the Config tab"))
     return items

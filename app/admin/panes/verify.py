@@ -58,7 +58,7 @@ class VerifyPane(Pane):
             cfg = await asyncio.to_thread(config.load_config)
             rows, errors = await asyncio.to_thread(ops.jobs_overview, cfg)
         except config.ConfigError as exc:
-            note.update(f"config.yaml needs attention (Files tab):\n{exc}")
+            note.update(f"config.yaml needs attention (Config tab):\n{exc}")
             return
         keep = None
         for row in rows:
@@ -75,7 +75,7 @@ class VerifyPane(Pane):
             except RowDoesNotExist:
                 pass
         if errors:
-            note.update(f"{len(errors)} job file(s) have problems and are not listed; see the Files tab.")
+            note.update(f"{len(errors)} job file(s) have problems and are not listed; see the Config tab.")
         elif self._pairs:
             note.update("Verify compares the selected pair's job (every pair of it) without changing anything. "
                         "A sync in progress shows differences.")

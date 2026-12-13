@@ -3,6 +3,7 @@
 import asyncio
 from typing import Optional
 
+import portalocker
 from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -10,13 +11,14 @@ from textual.containers import Horizontal
 from textual.widgets import Button, Checkbox, DataTable, Input, Select, Static
 from textual.widgets.data_table import RowDoesNotExist
 
-from ... import config, settings, update
+from ... import config, settings, state, update
 from .. import journal, service
 from ..app import Pane
 from ..journalview import JournalView
 from ..logs import audit
 
 REFRESH_S = 5
+SPLIT_MIN, SPLIT_MAX = 20, 80
 
 
 class ServicePane(Pane):
@@ -27,6 +29,8 @@ class ServicePane(Pane):
         Binding("x", "disable", "Disable"), Binding("i", "install", "Install/reinstall"),
         Binding("v", "update", "Update"), Binding("f", "live", "Live/pause"), Binding("o", "older", "Older"),
         Binding("slash", "filter", "Filter"),
+        Binding("left_square_bracket", "split(-5)", "Smaller list"),
+        Binding("right_square_bracket", "split(5)", "Larger list"),
     ]
 
     def __init__(self) -> None:
@@ -53,6 +57,35 @@ class ServicePane(Pane):
     def on_mount(self) -> None:
         self.query_one(DataTable).add_columns("Unit", "Name", "State", "Enabled", "Since", "Next run", "Last run")
         self.set_interval(REFRESH_S, self._auto_refresh)
+        self._split = self._initial_split()
+        self._apply_split()
+
+    @staticmethod
+    def _initial_split() -> int:
+        """The unit list's percent of the tab: the size last chosen here, else admin.service_split from config.yaml."""
+        saved = state.read().get("ui", {}).get("service_split")
+        if isinstance(saved, int) and not isinstance(saved, bool) and SPLIT_MIN <= saved <= SPLIT_MAX:
+            return saved
+        try:
+            return config.load_config().admin.service_split
+        except config.ConfigError:
+            return config.AdminConfig().service_split
+
+    def _apply_split(self) -> None:
+        self.query_one("#units").styles.height = f"{self._split}fr"
+        self.query_one("#journal").styles.height = f"{100 - self._split}fr"
+
+    def action_split(self, step: int) -> None:
+        split = max(SPLIT_MIN, min(SPLIT_MAX, self._split + step))
+        if split == self._split:
+            return
+        self._split = split
+        self._apply_split()
+        try:
+            with state.transaction() as data:
+                data.setdefault("ui", {})["service_split"] = split
+        except (OSError, portalocker.exceptions.LockException) as exc:
+            self.notify(f"Size not saved: {exc}", severity="warning")
 
     def _auto_refresh(self) -> None:
         if self.admin.active_pane() is self:

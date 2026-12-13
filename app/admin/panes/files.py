@@ -1,4 +1,4 @@
-"""Files tab: edit config.yaml, .env, the exclude list and the job files in the system editor, then validate."""
+"""Config tab: edit config.yaml, .env, the exclude list and the job files in the system editor, then validate."""
 
 import asyncio
 import datetime
@@ -22,7 +22,7 @@ STATE_TEXT = {"ok": "OK", "warn": "WARNING", "error": "INVALID", "missing": "mis
 
 class FilesPane(Pane):
     TAB_ID = "files"
-    TAB_TITLE = "3 Files"
+    TAB_TITLE = "3 Config"
     BINDINGS = [Binding("e", "edit", "Edit in editor"), Binding("v", "validate", "Validate all"),
                 Binding("c", "secrets", "Create password files"), Binding("p", "permissions", "Permissions")]
 

@@ -1,4 +1,4 @@
-"""Editing a file in the system editor with validation, revert and follow-up, shared by the Jobs and Files tabs."""
+"""Editing a file in the system editor with validation, revert and follow-up, shared by the Jobs and Config tabs."""
 
 import asyncio
 from pathlib import Path

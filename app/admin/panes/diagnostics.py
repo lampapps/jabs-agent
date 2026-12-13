@@ -68,7 +68,7 @@ class DiagnosticsPane(Pane):
         client = Client.from_env(cfg)
         if not client.enabled:
             await self.admin.show("Dashboard link", f"{client.describe()}\n\nSet JABS_DASHBOARD_URL and JABS_AGENT_KEY in "
-                                  ".env (Files tab) and make sure dashboard.enabled is not false in config.yaml.")
+                                  ".env (Config tab) and make sure dashboard.enabled is not false in config.yaml.")
             return
         sent = await asyncio.to_thread(client.send_heartbeat)
         audit("dashboard heartbeat test", sent=sent)

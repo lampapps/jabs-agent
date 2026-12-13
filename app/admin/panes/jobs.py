@@ -81,7 +81,7 @@ class JobsPane(Pane):
         except config.ConfigError as exc:
             table.clear()
             self._jobs = {}
-            note.update(f"config.yaml needs attention (Files tab):\n{exc}")
+            note.update(f"config.yaml needs attention (Config tab):\n{exc}")
             return
         self._jobs = {row["job"].job_id: row["job"] for row in rows}
         table.clear()
@@ -99,7 +99,7 @@ class JobsPane(Pane):
             except RowDoesNotExist:
                 pass
         if errors:
-            note.update(f"{len(errors)} job file(s) have problems and are not listed; see the Files tab.\n" + errors[0].splitlines()[0])
+            note.update(f"{len(errors)} job file(s) have problems and are not listed; see the Config tab.\n" + errors[0].splitlines()[0])
         elif rows:
             note.update(f"{len(rows)} job(s). Edit (e) opens a job file in your editor. Each run starts in its own "
                         "systemd unit, like the timer's; its log is on the Service tab. Dry run (d) changes nothing; "

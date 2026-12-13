@@ -214,6 +214,10 @@ class RsyncDefaults(_Model):
     options: RsyncOptions = Field(default_factory=RsyncOptions)
 
 
+class AdminConfig(_Model):
+    service_split: int = Field(40, ge=20, le=80)   # percent of the Service tab given to the unit list; the journal gets the rest
+
+
 class Config(_Model):
     hostname: str = Field("", pattern=HOST_PATTERN)  # reported to the dashboard; default is the system hostname
     use_common_exclude: bool = True
@@ -225,6 +229,7 @@ class Config(_Model):
     storage: StorageConfig = Field(default_factory=StorageConfig)
     dashboard: DashboardConfig = Field(default_factory=DashboardConfig)
     update: UpdateConfig = Field(default_factory=UpdateConfig)
+    admin: AdminConfig = Field(default_factory=AdminConfig)
 
     @field_validator("remotes")
     @classmethod

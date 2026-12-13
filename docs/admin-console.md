@@ -6,10 +6,10 @@
 | --- | --- |
 | Jobs | List jobs with schedules and last result; create a job from a template, edit its file, delete it; start a job (live or dry run, init, prune) and follow its log; stop a running job |
 | Status | Overview of the tick timer, running jobs and the dashboard connection |
-| Files | Edit `config.yaml`, `common_exclude.yaml`, `.env` and the rsync remote password files |
+| Config | Edit `config.yaml`, `common_exclude.yaml`, `.env` and the rsync remote password files |
 | Repository | Restic, for `repo_path` or any job's repository (`p`): snapshots, browse a snapshot and restore marked files (`b`), find a file across all snapshots (`f`), check, initialise |
 | Verify | Rsync: quick and deep verify of a job's pairs |
-| Service | The timer, service and job units with their journal (keys for start, stop, enable, disable, install, update) |
+| Service | The timer, service and job units with their journal (keys for start, stop, enable, disable, install, update; `[` and `]` resize the unit list and journal, remembered across restarts) |
 | Diagnostics | Config check, paths, remotes, test email, storage report, reset |
 | Docs | Read the install's own Markdown files (README, `docs/`) in the terminal |
 

@@ -200,3 +200,10 @@ storage:
 # automatically.
 update:
   check: true   # ask the repository about once a day whether a newer release exists (one git ls-remote call)
+
+# --- Admin console ---
+# Share of the Service tab given to the unit list (20-80 percent); the journal
+# gets the rest. Press [ or ] on that tab to resize it; the last size you chose
+# is remembered in data/state.json and wins over this default.
+admin:
+  service_split: 40

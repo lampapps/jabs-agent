@@ -1027,6 +1027,25 @@ class TestService:
         monkeypatch.setattr(AdminApp, "run_install", run_install)
         return calls
 
+    def test_resize_keys_set_and_remember_the_split(self, home, units):
+        from app import state
+
+        async def scenario(app, pilot):
+            await open_tab(pilot, "6")
+            assert app.query_one("#units").styles.height.value == 40
+            await pilot.press("right_square_bracket")
+            assert app.query_one("#units").styles.height.value == 45
+            assert app.query_one("#journal").styles.height.value == 55
+            assert state.read()["ui"]["service_split"] == 45
+
+        drive(scenario)
+
+        async def after_restart(app, pilot):
+            await open_tab(pilot, "6")
+            assert app.query_one("#units").styles.height.value == 45
+
+        drive(after_restart)
+
     def test_lists_the_service_and_the_timer(self, home, units):
         async def scenario(app, pilot):
             await open_tab(pilot, "6")

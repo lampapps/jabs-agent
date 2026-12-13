@@ -41,6 +41,7 @@ Everything is configured in files under the install directory (`/opt/jabs-agent`
 | `storage:` | What storage figures to report to the dashboard |
 | `dashboard:` | `enabled` switch |
 | `update:` | `check` for the daily release look-up |
+| `admin:` | `service_split`: percent (20-80, default 40) of the Service tab given to the unit list |
 
 An unknown key is an error, so a typo is caught by `jabs-agent config` instead of being ignored.
 
