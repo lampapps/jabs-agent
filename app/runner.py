@@ -21,7 +21,8 @@ logger = logging.getLogger(__name__)
 
 class JobLogger(logging.LoggerAdapter):
     def process(self, msg, kwargs):
-        return f"{self.extra['label']} - {msg}", kwargs
+        mark = "[DRY RUN] " if self.extra.get("dry_run") else ""
+        return f"{self.extra['label']} - {mark}{msg}", kwargs
 
 
 def safe_name(name: str) -> str:
@@ -71,7 +72,7 @@ def run_job(job: Job, cfg: Config, client: Client, do_init: bool = False, do_pru
     """
     from . import runner_restic, runner_rsync  # pylint: disable=import-outside-toplevel  # they import this module
 
-    log = JobLogger(logger, {"label": job.name})
+    log = JobLogger(logger, {"label": job.name, "dry_run": dry_run})
     own = StopRequest(user=job.user)
     if stop is not None:
         stop.link(own)

@@ -244,6 +244,17 @@ def test_progress_is_logged_per_decile_and_posted_at_most_every_few_seconds(env,
     assert len([r for r in caplog.records if "Progress:" in r.getMessage()]) == 4  # deciles 0, 1, 5 and 9
 
 
+def test_every_log_line_of_a_dry_run_is_marked_and_a_live_run_is_not(env, caplog):
+    with caplog.at_level("INFO"):
+        run(dry_run=True)
+    lines = [r.getMessage() for r in caplog.records if r.name.startswith("app.runner")]
+    assert lines and all("jim-home - [DRY RUN] " in line for line in lines)
+    caplog.clear()
+    with caplog.at_level("INFO"):
+        run()
+    assert not any("[DRY RUN]" in r.getMessage() for r in caplog.records)
+
+
 class TestDeadlinesAndStops:
     def test_a_max_duration_overrun_is_a_failure(self, env):
         def slow_backup(*args, stop=None, **kwargs):

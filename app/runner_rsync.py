@@ -121,14 +121,14 @@ def _sync_pair(job: Job, pair: Pair, cfg: Config, client: Client, dry_run: bool,
     # A pair's target_id is its name within the job and stays the same on every run, so the dashboard groups its
     # runs together; the label ("job:pair") is display text.
     label, target_id = job.label(pair), pair.resolved_name()
-    log = JobLogger(logger, {"label": label})
+    log = JobLogger(logger, {"label": label, "dry_run": dry_run})
     run_id, start = str(uuid.uuid4()), time.time()
     tag = "[DRY RUN] " if dry_run else ""
     outcome = {"name": target_id, "success": False, "stopped": False, "error": None, "files": 0, "bytes": 0}
 
     def fail(message: str) -> dict:
         duration = time.time() - start
-        log.error("%s%s", tag, message)
+        log.error("%s", message)
         client.send_run_complete(job.job_id, job.name, BACKUP_TYPE, target_id, label, duration, run_id,
                                  job_run_id=job_run_id, success=False, error_message=message, dry_run=dry_run)
         mailer.notify(cfg.email, "error", f"JABS sync FAILED: {label}",
@@ -137,7 +137,7 @@ def _sync_pair(job: Job, pair: Pair, cfg: Config, client: Client, dry_run: bool,
 
     client.send_run_start(job.job_id, job.name, BACKUP_TYPE, target_id, label, run_id, job_run_id, pair.source,
                           pair.destination, dry_run)
-    log.info("###### %sStarting sync: %s (%s) ######", tag, label, settings.machine_hostname(cfg.hostname))
+    log.info("###### Starting sync: %s (%s) ######", label, settings.machine_hostname(cfg.hostname))
     log.info("  Source : %s", pair.source)
     log.info("  Dest   : %s", pair.destination)
 
@@ -200,16 +200,16 @@ def _sync_pair(job: Job, pair: Pair, cfg: Config, client: Client, dry_run: bool,
         if hard_stop(stop):
             return fail(max_duration_message(job))
         reason = "stop_at reached" if stop.reason == REASON_DEADLINE else "stop requested"
-        log.info("%sSync stopped after %.1fs (%s); it resumes on the next run", tag, duration, reason)
+        log.info("Sync stopped after %.1fs (%s); it resumes on the next run", duration, reason)
         client.send_run_complete(job.job_id, job.name, BACKUP_TYPE, target_id, label, duration, run_id,
                                  job_run_id=job_run_id, files_backed_up=result["files_transferred"],
                                  bytes_backed_up=result["bytes_transferred"], stopped=True, dry_run=dry_run)
         return {**outcome, "success": True, "stopped": True}
 
     if result["partial"]:
-        log.warning("%sSync completed with warnings (partial transfer, exit %s)", tag, result["returncode"])
+        log.warning("Sync completed with warnings (partial transfer, exit %s)", result["returncode"])
     else:
-        log.info("%sSync complete: files=%s bytes=%s duration=%.1fs", tag, result["files_transferred"],
+        log.info("Sync complete: files=%s bytes=%s duration=%.1fs", result["files_transferred"],
                  result["bytes_transferred"], duration)
     client.send_run_complete(job.job_id, job.name, BACKUP_TYPE, target_id, label, duration, run_id,
                              job_run_id=job_run_id, files_backed_up=result["files_transferred"],
